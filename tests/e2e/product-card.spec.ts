@@ -115,7 +115,9 @@ test.describe("Product Card & Quick-Add Sheet", () => {
 
     await triggerBtn.click();
 
-    const sheet = page.locator("dialog.elaris-sheet[open]");
+    const sheet = page
+      .locator("dialog.elaris-sheet[open]")
+      .filter({ hasNot: page.getByRole("heading", { name: /your shopping bag/i }) });
     await expect(sheet).toBeVisible();
 
     // Select an available size chip inside the Sheet
