@@ -34,7 +34,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           <span
             aria-hidden="true"
             className={cn(
-              "flex h-5 w-5 items-center justify-center rounded-[6px] border border-border bg-surface text-accent-foreground",
+              "flex h-5 w-5 items-center justify-center rounded-[6px] border border-border-strong bg-surface text-accent-foreground",
               "transition-colors duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
               "peer-checked:border-accent peer-checked:bg-accent peer-checked:[&_svg]:opacity-100",
               "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"

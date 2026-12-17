@@ -33,7 +33,7 @@ export const Radio = forwardRef<HTMLInputElement, RadioProps>(
           <span
             aria-hidden="true"
             className={cn(
-              "flex h-5 w-5 items-center justify-center rounded-full border border-border bg-surface",
+              "flex h-5 w-5 items-center justify-center rounded-full border border-border-strong bg-surface",
               "transition-colors duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
               "peer-checked:border-accent peer-checked:[&_span]:scale-100",
               "peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"

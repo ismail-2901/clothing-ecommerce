@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 [data-theme="light"] {
@@ -9,6 +10,7 @@
   --muted: #E9E1D6;               /* Sand */
   --muted-foreground: #6B6158;    /* Stone */
   --border: #DDD4C7;              /* Warm Hairline */
+  --border-strong: #857A6E;       /* Interactive Control Border (>= 3:1 WCAG 1.4.11) */
   --accent: #A9481F;              /* Elaris Clay */
   --accent-foreground: #FFFDF9;   /* Paper on Clay */
   --success: #3E6A4A;             /* Moss */
@@ -81,6 +83,7 @@
   --muted: #26221E;
   --muted-foreground: #A39A90;
   --border: #332E28;
+  --border-strong: #756C63;
   --accent: #E0784C;
   --accent-foreground: #100E0C;
   --success: #6EB580;
@@ -110,6 +113,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-surface: var(--surface);
   --color-surface-strong: var(--surface-strong);
   --color-accent: var(--accent);
@@ -200,57 +204,59 @@
 /* ═══════════════════════════════════════════════
    LIQUID GLASS SURFACES (Chrome Only)
 ═══════════════════════════════════════════════ */
-.glass,
-.glass-strong,
-.glass-subtle {
-  border: 1px solid var(--glass-border);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-}
-
-.glass {
-  background: var(--glass-bg);
-}
-
-.glass-strong {
-  background: var(--glass-bg-strong);
-}
-
-.glass-subtle {
-  background: var(--glass-bg-subtle);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
+@layer components {
   .glass,
   .glass-strong,
   .glass-subtle {
-    background: var(--surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
   }
-}
 
-@media (prefers-reduced-transparency: reduce) {
-  .glass,
-  .glass-strong,
-  .glass-subtle {
-    background: var(--surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .glass {
+    background: var(--glass-bg);
   }
-}
 
-@media (prefers-contrast: more) {
-  .glass,
-  .glass-strong,
+  .glass-strong {
+    background: var(--glass-bg-strong);
+  }
+
   .glass-subtle {
-    background: var(--surface);
-    border-color: var(--foreground);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background: var(--glass-bg-subtle);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    .glass,
+    .glass-strong,
+    .glass-subtle {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass-strong,
+    .glass-subtle {
+      background: var(--surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .glass,
+    .glass-strong,
+    .glass-subtle {
+      background: var(--surface);
+      border-color: var(--foreground);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 }
 
@@ -306,6 +312,11 @@
   }
 }
 
+.elaris-dialog,
+.elaris-sheet {
+  overscroll-behavior: contain;
+}
+
 .elaris-dialog::backdrop,
 .elaris-sheet::backdrop {
   background: rgb(26 23 20 / 0.42);
@@ -335,8 +346,24 @@
   animation: elaris-sheet-left-in var(--dur-base) var(--ease-spring) both;
 }
 
+.elaris-sheet[data-dragging="true"] {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes elaris-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .elaris-toast {
-  animation: elaris-dialog-in var(--dur-base) var(--ease-spring) both;
+  animation: elaris-toast-in var(--dur-base) var(--ease-spring) both;
 }
 
 /* Upgraded fluid luxury container with responsive gutters */

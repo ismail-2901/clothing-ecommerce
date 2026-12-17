@@ -96,6 +96,33 @@ test.describe("styleguide", () => {
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).overflow)
     ).toBe("hidden");
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).overflow)
+    ).toBe("hidden");
+    const overscroll = await dlg.evaluate(
+      (el) =>
+        getComputedStyle(el).getPropertyValue("overscroll-behavior-y") ||
+        getComputedStyle(el).overscrollBehavior ||
+        ""
+    );
+    if (overscroll) {
+      expect(overscroll).toBe("contain");
+    }
+    // Instrument Serif display heading must be >= 28px
+    const headingSize = await dlg
+      .getByRole("heading", { name: "Confirm size" })
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(headingSize).toBeGreaterThanOrEqual(28);
+
+    // Drag-select starting inside dialog and releasing on backdrop must NOT close dialog
+    const box = await dlg.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(5, 5);
+    await page.mouse.up();
+    await expect(dlg).toBeVisible();
+
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -106,6 +133,19 @@ test.describe("styleguide", () => {
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).overflow)
     ).not.toBe("hidden");
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).overflow)
+    ).not.toBe("hidden");
+  });
+
+  test("conditionally mounted dialog restores focus on unmount", async ({ page }) => {
+    const trigger = page.getByRole("button", { name: "Open conditional dialog" });
+    await trigger.click();
+    const dlg = page.getByRole("dialog", { name: "Conditional modal" });
+    await expect(dlg).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dlg).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
   test("sheet uses bottom placement on small screens and right on wide", async ({
@@ -119,13 +159,120 @@ test.describe("styleguide", () => {
       "data-side",
       viewport!.width < 768 ? "bottom" : "right"
     );
+    const headingSize = await panel
+      .getByRole("heading", { name: "Filters" })
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(headingSize).toBeGreaterThanOrEqual(28);
   });
 
-  test("toast announces and auto-dismisses", async ({ page }) => {
+  test("bottom sheet swipe drag moves visually, cancels on drag-up, and closes past 80px", async ({
+    page,
+    viewport
+  }) => {
+    test.skip(viewport!.width >= 768, "Bottom sheet swipe applies to mobile viewports");
+    await page.getByRole("button", { name: "Open sheet" }).click();
+    const panel = page.getByRole("dialog", { name: "Filters" });
+    await expect(panel).toBeVisible();
+
+    // Drag down 100px: panel transform must reflect vertical translation (not overridden by CSS animation)
+    const movedTransform = await panel.evaluate((dlg) => {
+      const inner = dlg.firstElementChild!;
+      const dispatchTouch = (type: string, clientY: number) => {
+        const evt = new Event(type, { bubbles: true, cancelable: true });
+        const list = type === "touchend" ? [] : [{ clientX: 100, clientY }];
+        Object.defineProperty(evt, "touches", { value: list });
+        Object.defineProperty(evt, "changedTouches", {
+          value: [{ clientX: 100, clientY }]
+        });
+        inner.dispatchEvent(evt);
+      };
+      dispatchTouch("touchstart", 200);
+      dispatchTouch("touchmove", 300);
+      return getComputedStyle(dlg).transform;
+    });
+    expect(movedTransform).not.toBe("none");
+    expect(movedTransform).not.toBe("matrix(1, 0, 0, 1, 0, 0)");
+
+    // Drag back up above start and release: must NOT dismiss sheet
+    await panel.evaluate((dlg) => {
+      const inner = dlg.firstElementChild!;
+      const dispatchTouch = (type: string, clientY: number) => {
+        const evt = new Event(type, { bubbles: true, cancelable: true });
+        const list = type === "touchend" ? [] : [{ clientX: 100, clientY }];
+        Object.defineProperty(evt, "touches", { value: list });
+        Object.defineProperty(evt, "changedTouches", {
+          value: [{ clientX: 100, clientY }]
+        });
+        inner.dispatchEvent(evt);
+      };
+      dispatchTouch("touchmove", 180);
+      dispatchTouch("touchend", 180);
+    });
+    await expect(panel).toBeVisible();
+
+    // Swipe down > 80px and release: closes sheet
+    await panel.evaluate((dlg) => {
+      const inner = dlg.firstElementChild!;
+      const dispatchTouch = (type: string, clientY: number) => {
+        const evt = new Event(type, { bubbles: true, cancelable: true });
+        const list = type === "touchend" ? [] : [{ clientX: 100, clientY }];
+        Object.defineProperty(evt, "touches", { value: list });
+        Object.defineProperty(evt, "changedTouches", {
+          value: [{ clientX: 100, clientY }]
+        });
+        inner.dispatchEvent(evt);
+      };
+      dispatchTouch("touchstart", 200);
+      dispatchTouch("touchmove", 320);
+      dispatchTouch("touchend", 320);
+    });
+    await expect(panel).toBeHidden();
+  });
+
+  test("toast announces, has >= 44px dismiss target, stays interactive above open dialog, and auto-dismisses", async ({
+    page
+  }) => {
     await page.getByRole("button", { name: "Show toast" }).click();
     const toast = page.getByRole("status").filter({ hasText: "Added to bag" });
     await expect(toast).toBeVisible();
+
+    const dismissBtn = toast.getByRole("button", { name: "Dismiss notification" });
+    const box = await dismissBtn.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+
     await expect(toast).toBeHidden({ timeout: 6000 });
+
+    // Toast triggered while a modal <dialog> is open remains visible & clickable above top layer
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    const dlg = page.getByRole("dialog", { name: "Confirm size" });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole("button", { name: "Notify while open" }).click();
+    const modalToast = page.getByRole("status").filter({ hasText: "Saved while modal open" });
+    await expect(modalToast).toBeVisible();
+    await modalToast.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(modalToast).toBeHidden();
+    await expect(dlg).toBeVisible();
+  });
+
+  test("glass button hover overrides .glass background via @layer components", async ({
+    page,
+    hasTouch
+  }) => {
+    test.skip(hasTouch, "Hover test applies to pointer (non-touch) devices");
+    const glassBtn = page.getByRole("button", { name: "Quick view" });
+    const beforeBg = await glassBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await glassBtn.hover();
+    await expect(glassBtn).toHaveCSS("background-color", "rgb(255, 253, 249)");
+    expect(beforeBg).not.toBe("rgb(255, 253, 249)");
+  });
+
+  test("rating exposes review count outside role=img for screen readers", async ({ page }) => {
+    const ratingImg = page.getByRole("img", { name: "Rated 4.8 out of 5" });
+    await expect(ratingImg).toBeVisible();
+    await expect(ratingImg).not.toContainText("(142)");
+    await expect(page.getByText("(142)")).toBeVisible();
   });
 
   test("glass falls back to opaque under more contrast", async ({ page }) => {

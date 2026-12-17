@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 
 let lockCount = 0;
-let savedOverflow = "";
-let savedPaddingRight = "";
+let savedHtmlOverflow = "";
+let savedHtmlPaddingRight = "";
+let savedBodyOverflow = "";
 
 export function useLockBody(locked: boolean): void {
   useEffect(() => {
@@ -13,12 +14,16 @@ export function useLockBody(locked: boolean): void {
     }
 
     const html = document.documentElement;
+    const body = document.body;
+
     if (lockCount === 0) {
-      savedOverflow = html.style.overflow;
-      savedPaddingRight = html.style.paddingRight;
+      savedHtmlOverflow = html.style.overflow;
+      savedHtmlPaddingRight = html.style.paddingRight;
+      savedBodyOverflow = body.style.overflow;
 
       const scrollbarWidth = window.innerWidth - html.clientWidth;
       html.style.overflow = "hidden";
+      body.style.overflow = "hidden";
       if (scrollbarWidth > 0) {
         html.style.paddingRight = `${scrollbarWidth}px`;
       }
@@ -28,8 +33,9 @@ export function useLockBody(locked: boolean): void {
     return () => {
       lockCount = Math.max(0, lockCount - 1);
       if (lockCount === 0) {
-        html.style.overflow = savedOverflow;
-        html.style.paddingRight = savedPaddingRight;
+        html.style.overflow = savedHtmlOverflow;
+        html.style.paddingRight = savedHtmlPaddingRight;
+        body.style.overflow = savedBodyOverflow;
       }
     };
   }, [locked]);

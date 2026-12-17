@@ -47,6 +47,12 @@ describe.each([":root", '[data-theme="dark"]'])("tokens %s", (sel) => {
     expect(t[bg]).toBeDefined();
     expect(contrastRatio(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("--border-strong on --surface >= 3.0 (WCAG 1.4.11)", () => {
+    expect(t["--border-strong"]).toBeDefined();
+    expect(t["--surface"]).toBeDefined();
+    expect(contrastRatio(t["--border-strong"], t["--surface"])).toBeGreaterThanOrEqual(3.0);
+  });
 });
 
 it("never darkens via a bare prefers-color-scheme query", () => {

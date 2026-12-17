@@ -61,7 +61,7 @@ export function Switch({
             "transition-colors duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
             checked
               ? "border-accent bg-accent"
-              : "border-border bg-muted"
+              : "border-border-strong bg-muted"
           )}
         >
           <span

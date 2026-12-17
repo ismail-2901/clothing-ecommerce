@@ -13,21 +13,27 @@ export function Rating({ value, count, className }: RatingProps) {
   const label = `Rated ${Number.isInteger(clamped) ? clamped : clamped.toFixed(1)} out of 5`;
 
   return (
-    <div
-      role="img"
-      aria-label={label}
-      className={cn("inline-flex items-center gap-1.5", className)}
-    >
-      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+    <div className={cn("inline-flex items-center gap-1.5", className)}>
+      <span
+        role="img"
+        aria-label={label}
+        className="inline-flex items-center gap-0.5"
+      >
         {[1, 2, 3, 4, 5].map((star) => {
           const isFull = star <= Math.floor(rounded);
           const isHalf = !isFull && star - 0.5 === rounded;
           return (
-            <span key={star} className="relative inline-flex h-[15px] w-[15px]">
+            <span
+              key={star}
+              aria-hidden="true"
+              className="relative inline-flex h-[15px] w-[15px]"
+            >
               <Star
                 size={15}
                 className={cn(
-                  isFull ? "fill-accent text-accent" : "fill-transparent text-border"
+                  isFull
+                    ? "fill-accent text-accent"
+                    : "fill-transparent text-border-strong"
                 )}
               />
               {isHalf && (

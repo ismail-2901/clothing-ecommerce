@@ -43,6 +43,7 @@ export function StyleguideClient() {
   const [smsUpdates, setSmsUpdates] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("inside-dhaka");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [conditionalDialogOpen, setConditionalDialogOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const toggleSize = (size: string) => {
@@ -396,6 +397,13 @@ export function StyleguideClient() {
             </Button>
             <Button
               variant="outline"
+              onClick={() => setConditionalDialogOpen(true)}
+              data-testid="touch-target"
+            >
+              Open conditional dialog
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => setSheetOpen(true)}
               data-testid="touch-target"
             >
@@ -426,6 +434,17 @@ export function StyleguideClient() {
                 <Button variant="ghost" onClick={() => setDialogOpen(false)}>
                   Cancel
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    toast({
+                      title: "Saved while modal open",
+                      tone: "success"
+                    })
+                  }
+                >
+                  Notify while open
+                </Button>
                 <Button variant="primary" onClick={() => setDialogOpen(false)}>
                   Confirm Medium
                 </Button>
@@ -436,6 +455,21 @@ export function StyleguideClient() {
               Free 7-day size exchanges are included with every order across Bangladesh.
             </p>
           </Dialog>
+
+          {conditionalDialogOpen && (
+            <Dialog
+              open
+              onOpenChange={(next) => {
+                if (!next) setConditionalDialogOpen(false);
+              }}
+              title="Conditional modal"
+              description="Mounted only while open; unmounting restores focus to the trigger."
+            >
+              <p className="text-muted-foreground">
+                Press Escape or click outside to unmount this dialog.
+              </p>
+            </Dialog>
+          )}
 
           <Sheet
             open={sheetOpen}

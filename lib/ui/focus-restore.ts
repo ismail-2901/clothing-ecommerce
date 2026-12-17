@@ -18,15 +18,20 @@ export function ensureFocusTracker(): void {
   const recordTarget = (event: Event) => {
     const target = event.target;
     if (target instanceof Element) {
-      const focusable = target.closest<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (focusable) {
-        lastClickedFocusable = focusable;
-      }
+      lastClickedFocusable = target.closest<HTMLElement>(FOCUSABLE_SELECTOR);
+    } else {
+      lastClickedFocusable = null;
     }
   };
 
-  document.addEventListener("pointerdown", recordTarget, true);
-  document.addEventListener("click", recordTarget, true);
+  document.addEventListener("pointerdown", recordTarget, { capture: true, passive: true });
+  document.addEventListener("click", recordTarget, { capture: true, passive: true });
+}
+
+// Attach eagerly on module load in browser so conditionally mounted modals
+// still capture the trigger clicked immediately prior to mount.
+if (typeof document !== "undefined") {
+  ensureFocusTracker();
 }
 
 export function captureReturnFocusTarget(): HTMLElement | null {
