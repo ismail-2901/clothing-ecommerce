@@ -56,6 +56,7 @@ export type CatalogFilter = {
   minPrice?: number;
   maxPrice?: number;
   sort?: "price_asc" | "price_desc" | "newest";
+  inStock?: boolean;
 };
 
 
@@ -186,12 +187,13 @@ function buildWhereClause(filter: CatalogFilter): Record<string, unknown> {
     };
   }
 
-  if (filter.size || filter.color) {
+  if (filter.size || filter.color || filter.inStock) {
     where.variants = {
       some: {
         deletedAt: null,
         ...(filter.size && { size: { contains: filter.size, mode: "insensitive" } }),
-        ...(filter.color && { color: { equals: filter.color, mode: "insensitive" } })
+        ...(filter.color && { color: { equals: filter.color, mode: "insensitive" } }),
+        ...(filter.inStock && { stockQuantity: { gt: 0 } })
       }
     };
   }
@@ -254,19 +256,25 @@ export async function getFilteredProducts(
     ? Math.min(100, Math.max(1, requestedLimit))
     : 50;
 
-  const cacheKey = `catalog:filtered:${JSON.stringify({ filter, page, perPage })}`;
+  const cacheKey = `catalog:v2:filtered:${JSON.stringify({ filter, page, perPage })}`;
   const cached = await cacheGet<PaginatedCatalogResult>(cacheKey);
   if (cached) return cached;
 
   try {
     const where = buildWhereClause(filter);
 
-    // Build orderBy from sort param — default to newest first
-    type OrderBy = { createdAt?: "asc" | "desc"; basePrice?: "asc" | "desc" };
+    // Build orderBy from sort param — default to newest first with deterministic tie-breaker
+    type OrderBy = Array<{
+      createdAt?: "asc" | "desc";
+      basePrice?: "asc" | "desc";
+      id?: "asc" | "desc";
+    }>;
     const orderBy: OrderBy =
-      filter.sort === "price_asc" ? { basePrice: "asc" }
-      : filter.sort === "price_desc" ? { basePrice: "desc" }
-      : { createdAt: "desc" }; // newest (default)
+      filter.sort === "price_asc"
+        ? [{ basePrice: "asc" }, { id: "asc" }]
+        : filter.sort === "price_desc"
+          ? [{ basePrice: "desc" }, { id: "asc" }]
+          : [{ createdAt: "desc" }, { id: "asc" }];
 
     // Priority-3: Run count and page query in parallel -- single DB round-trip pair
     const [dbProducts, total] = await Promise.all([
@@ -294,7 +302,8 @@ export async function getFilteredProducts(
               !filter.size || v.size.toLowerCase().includes(filter.size.toLowerCase());
             const matchColor =
               !filter.color || v.color.toLowerCase() === filter.color.toLowerCase();
-            return matchSize && matchColor;
+            const matchStock = !filter.inStock || v.stock > 0;
+            return matchSize && matchColor && matchStock;
           });
           return { ...p, variants: matchingVariants };
         })
