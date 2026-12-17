@@ -1,22 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Playfair_Display } from "next/font/google";
+import { Instrument_Serif, Onest } from "next/font/google";
 import "./globals.css";
 import { storeConfig } from "@/config/store";
 
-// P3/M5: next/font self-hosts Inter and Playfair Display — eliminates render-blocking cross-origin <link>,
-// removes FOUT, and avoids external DNS lookup on every cold load.
-const inter = Inter({
+const onest = Onest({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
   preload: true,
-  variable: "--font-inter"
+  variable: "--font-onest"
 });
 
-const playfair = Playfair_Display({
+const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
   display: "swap",
-  variable: "--font-playfair"
+  variable: "--font-instrument"
 });
 
 function getMetadataBase(): URL {
@@ -45,14 +44,17 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ffffff"
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F6F2EC" },
+    { media: "(prefers-color-scheme: dark)", color: "#100E0C" }
+  ]
 };
 
 export default function RootLayout({
   children
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
+    <html lang="en" className={`${onest.variable} ${instrumentSerif.variable}`}>
       <head>
         {/* Preconnect to critical third-party origins */}
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
@@ -60,7 +62,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://images.unsplash.com" />
       </head>
-      <body className={`${inter.className} font-sans`}>
+      <body className={`${onest.className} font-sans`}>
         <noscript>
           <div
             role="status"

@@ -1,23 +1,36 @@
 import { type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils/cn";
 
-type BadgeVariant = "default" | "success" | "danger" | "warning" | "muted" | "gold";
+export type BadgeVariant =
+  | "neutral"
+  | "accent"
+  | "success"
+  | "warning"
+  | "danger"
+  | "outline"
+  | "default"
+  | "muted"
+  | "gold";
 
-type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
+export type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
   variant?: BadgeVariant;
 };
 
 const variants: Record<BadgeVariant, string> = {
-  default: "bg-foreground text-background",
-  success: "bg-success/10 text-success",
-  danger: "bg-danger/10 text-danger",
-  warning: "bg-amber-100 text-amber-800",
-  muted: "bg-muted text-muted-foreground",
-  gold: "bg-amber-500/10 text-amber-800 border border-amber-500/20"
+  neutral: "bg-muted text-foreground border border-transparent",
+  accent: "bg-accent text-accent-foreground border border-transparent",
+  success: "bg-surface text-success border border-success/40",
+  warning: "bg-surface text-warning border border-warning/40",
+  danger: "bg-surface text-danger border border-danger/40",
+  outline: "bg-transparent text-foreground border border-border",
+  // Legacy aliases for backward compatibility
+  default: "bg-foreground text-background border border-transparent",
+  muted: "bg-muted text-foreground border border-transparent",
+  gold: "bg-accent text-accent-foreground border border-transparent"
 };
 
 export function Badge({
-  variant = "default",
+  variant = "neutral",
   className,
   children,
   ...props
@@ -25,7 +38,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em]",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium tracking-[0.04em]",
         variants[variant],
         className
       )}

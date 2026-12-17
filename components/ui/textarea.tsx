@@ -1,39 +1,68 @@
-import { type TextareaHTMLAttributes, forwardRef } from "react";
+import { forwardRef, useId, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/utils/cn";
 
-type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
+export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label?: string;
   error?: string;
   hint?: string;
 };
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, label, error, hint, id, ...props }, ref) => {
+  (
+    {
+      className,
+      label,
+      error,
+      hint,
+      id,
+      "aria-describedby": describedByProp,
+      "aria-invalid": invalidProp,
+      ...props
+    },
+    ref
+  ) => {
+    const generatedId = useId();
+    const textareaId = id ?? generatedId;
+    const errorId = error ? `${textareaId}-error` : undefined;
+    const hintId = !error && hint ? `${textareaId}-hint` : undefined;
+    const describedBy = [describedByProp, errorId, hintId]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
     return (
       <div className="grid gap-1.5">
         {label && (
-          <label htmlFor={id} className="text-sm font-medium text-foreground">
+          <label
+            htmlFor={textareaId}
+            className="text-sm font-medium text-foreground"
+          >
             {label}
           </label>
         )}
         <textarea
           ref={ref}
-          id={id}
+          id={textareaId}
+          aria-invalid={error ? true : invalidProp}
+          aria-describedby={describedBy}
           className={cn(
-            "min-h-[120px] w-full rounded-md border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground transition resize-y",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-1",
-            error && "border-danger focus-visible:ring-danger",
+            "min-h-[120px] w-full resize-y rounded-md border border-border-strong bg-surface px-4 py-3 text-base text-foreground placeholder:text-muted-foreground",
+            "transition-colors duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
+            "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+            error && "border-danger focus-visible:border-danger focus-visible:ring-danger",
             className
           )}
           {...props}
         />
         {error && (
-          <p className="text-xs text-danger" role="alert">
+          <p id={errorId} className="text-xs font-medium text-danger" role="alert">
             {error}
           </p>
         )}
         {hint && !error && (
-          <p className="text-xs text-muted-foreground">{hint}</p>
+          <p id={hintId} className="text-xs text-muted-foreground">
+            {hint}
+          </p>
         )}
       </div>
     );
