@@ -190,6 +190,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 /* ═══════════════════════════════════════════════
    LIQUID GLASS SURFACES (Chrome Only)
 ═══════════════════════════════════════════════ */

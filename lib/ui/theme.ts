@@ -52,8 +52,13 @@ export function getStoredThemePreference(): ThemePreference {
 }
 
 function setDocumentTheme(resolved: ResolvedTheme): void {
-  document.documentElement.dataset.theme = resolved;
-  document.documentElement.style.colorScheme = resolved;
+  const root = document.documentElement;
+  root.classList.add("theme-switching");
+  root.dataset.theme = resolved;
+  root.style.colorScheme = resolved;
+  // Flush style computation so theme variables snap atomically without mid-transition contrast flash
+  void root.offsetWidth;
+  root.classList.remove("theme-switching");
 }
 
 export function applyTheme(pref: ThemePreference): void {

@@ -73,8 +73,8 @@ export function Segmented<T extends string>({
             className={cn(
               "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full px-4 text-sm font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--ease-spring)] cursor-pointer select-none",
               selected
-                ? "bg-surface text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-surface text-foreground shadow-sm border border-border/80"
+                : "border border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
             {option.label}
