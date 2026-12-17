@@ -2,20 +2,24 @@
 
 import { Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ui/toast";
 import { useWishlist } from "@/components/wishlist/wishlist-provider";
 
 /**
- * Small client button that removes a product from the wishlist.
- * Used by the server-rendered wishlist page to get the remove interaction.
- * Calls the provider's removeItem (which also fires DELETE /api/wishlist),
- * then refreshes the page so the server component re-renders with fresh DB data.
+ * Removes a product from the wishlist via WishlistProvider (which fires DELETE /api/wishlist)
+ * and refreshes server-rendered wishlist pages.
  */
 export function WishlistRemoveButton({ productId }: { productId: string }) {
   const { removeItem } = useWishlist();
+  const { toast } = useToast();
   const router = useRouter();
 
-  async function handleRemove() {
+  function handleRemove() {
     removeItem(productId);
+    toast({
+      title: "Removed from wishlist",
+      tone: "neutral"
+    });
     router.refresh();
   }
 
@@ -23,10 +27,10 @@ export function WishlistRemoveButton({ productId }: { productId: string }) {
     <button
       type="button"
       onClick={handleRemove}
-      className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 shadow hover:bg-white text-rose-500 transition-colors"
       aria-label="Remove from wishlist"
+      className="absolute right-2.5 top-2.5 flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full border border-border bg-surface/95 text-danger shadow-sm transition-colors duration-[var(--dur-fast)] hover:bg-surface active:scale-[0.96]"
     >
-      <Heart size={14} className="fill-current" />
+      <Heart size={16} aria-hidden="true" className="fill-current" />
     </button>
   );
 }

@@ -3,19 +3,19 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
 import { signIn } from "@/lib/auth/client";
+import { PasswordField } from "@/components/account/password-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast";
 import { getSafeCallbackUrl } from "@/lib/utils/url";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,8 +24,7 @@ export function LoginForm() {
     setError(null);
     setLoading(true);
 
-    // BUG-14 fix: signIn.email() can throw on network errors. Without try/catch,
-    // setLoading(false) would never run, leaving the spinner stuck indefinitely.
+    // BUG-14 fix: signIn.email() can throw on network errors. Always reset loading in catch.
     try {
       const result = await signIn.email({
         email: email.trim().toLowerCase(),
@@ -37,7 +36,7 @@ export function LoginForm() {
       if (result.error) {
         setError(
           result.error.message === "Email not verified"
-            ? "Your email isn't verified. Go to the register page to resend your code."
+            ? "Your email isn't verified yet. Visit the register page to request a fresh code."
             : "Invalid email or password."
         );
         return;
@@ -46,11 +45,17 @@ export function LoginForm() {
       try {
         await fetch("/api/cart/merge", { method: "POST" });
       } catch {
-        // ignore merge network failure
+        // Ignore transient guest-cart merge network failures
       }
 
-      const callbackUrl = searchParams.get("callbackUrl");
-      router.push(getSafeCallbackUrl(callbackUrl, "/account"));
+      toast({
+        title: "Welcome back",
+        description: "Signed in to your Elaris account.",
+        tone: "success"
+      });
+
+      const rawCallback = searchParams.get("callbackUrl") ?? searchParams.get("next");
+      router.push(getSafeCallbackUrl(rawCallback, "/account"));
       router.refresh();
     } catch {
       setLoading(false);
@@ -70,56 +75,48 @@ export function LoginForm() {
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
-      <div className="grid gap-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="login-password" className="text-sm font-medium">
-            Password
-          </label>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/forgot-password"
-              className="py-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
-            >
-              Forgot password?
-            </Link>
-          </div>
-        </div>
-        <div className="relative">
-          <input
-            id="login-password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            className="h-11 w-full rounded-md border border-border bg-background px-4 pr-10 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-1"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
-            aria-label={showPassword ? "Hide password" : "Show password"}
+
+      <PasswordField
+        id="login-password"
+        label="Password"
+        autoComplete="current-password"
+        required
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        labelAction={
+          <Link
+            href="/forgot-password"
+            className="inline-flex min-h-[44px] items-center px-1 text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
           >
-            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-      </div>
+            Forgot password?
+          </Link>
+        }
+      />
 
       {error && (
-        <p className="text-sm text-danger" role="alert">
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-danger/40 bg-background px-4 py-3 text-sm font-medium text-danger"
+        >
           {error}
-        </p>
+        </div>
       )}
 
-      <Button type="submit" disabled={loading} size="lg" className="w-full">
-        {loading ? <Spinner size="sm" /> : "Sign in"}
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        loading={loading}
+        className="w-full"
+      >
+        Sign in
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
-        No account?{" "}
+        No account yet?{" "}
         <Link
           href="/register"
-          className="font-semibold text-foreground underline underline-offset-4"
+          className="inline-flex min-h-[44px] items-center px-1 font-semibold text-foreground underline underline-offset-4 transition-opacity hover:opacity-80"
         >
           Create one
         </Link>

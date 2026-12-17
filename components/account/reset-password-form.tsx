@@ -1,15 +1,18 @@
 "use client";
 
-import { useState, type FormEvent, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { PasswordField } from "@/components/account/password-field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast";
 
 function ResetPasswordFormInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { toast } = useToast();
   const token = searchParams.get("token") ?? "";
 
   const [password, setPassword] = useState("");
@@ -20,30 +23,49 @@ function ResetPasswordFormInner() {
 
   if (!token) {
     return (
-      <div className="rounded-lg border border-border bg-muted/50 p-6 text-center">
-        <p className="text-sm font-semibold text-danger">Invalid or missing reset token.</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Please request a new password reset link.
-        </p>
-        <Link
-          href="/forgot-password"
-          className="mt-4 inline-block text-sm font-semibold underline underline-offset-4"
-        >
-          Request new link
-        </Link>
+      <div className="space-y-4 rounded-[var(--radius-md)] border border-danger/40 bg-background p-6 text-center">
+        <AlertCircle
+          size={24}
+          aria-hidden="true"
+          className="mx-auto text-danger"
+        />
+        <div className="space-y-1.5">
+          <p className="text-sm font-semibold text-danger">
+            Invalid or missing reset token.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Please request a fresh password reset link.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="md" className="w-full">
+          <Link href="/forgot-password">Request new link</Link>
+        </Button>
       </div>
     );
   }
 
   if (success) {
     return (
-      <div className="rounded-lg border border-border bg-muted/50 p-6 text-center">
-        <p className="text-sm font-semibold text-success">Password reset successful</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Your password has been updated. You can now sign in with your new password.
-        </p>
+      <div className="space-y-4 rounded-[var(--radius-md)] border border-success/40 bg-background p-6 text-center">
+        <CheckCircle2
+          size={24}
+          aria-hidden="true"
+          className="mx-auto text-success"
+        />
+        <div className="space-y-1.5">
+          <p className="text-base font-semibold text-success">
+            Password reset successful
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Your password has been updated. You can now sign in with your new
+            password.
+          </p>
+        </div>
         <Button
-          className="mt-4 w-full"
+          type="button"
+          variant="primary"
+          size="md"
+          className="w-full"
           onClick={() => router.push("/login")}
         >
           Sign in
@@ -81,11 +103,23 @@ function ResetPasswordFormInner() {
       setLoading(false);
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.message || data.error || "Failed to reset password. The link may have expired.");
+        const data = (await res.json().catch(() => ({}))) as {
+          message?: string;
+          error?: string;
+        };
+        setError(
+          data.message ||
+            data.error ||
+            "Failed to reset password. The link may have expired."
+        );
         return;
       }
 
+      toast({
+        title: "Password updated",
+        description: "You can now sign in with your new password.",
+        tone: "success"
+      });
       setSuccess(true);
     } catch {
       setLoading(false);
@@ -95,9 +129,8 @@ function ResetPasswordFormInner() {
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-5">
-      <Input
+      <PasswordField
         id="reset-password"
-        type="password"
         label="New password"
         placeholder="Min. 8 characters"
         autoComplete="new-password"
@@ -107,9 +140,8 @@ function ResetPasswordFormInner() {
         hint="At least 8 characters."
       />
 
-      <Input
+      <PasswordField
         id="reset-password-confirm"
-        type="password"
         label="Confirm new password"
         placeholder="Re-enter password"
         autoComplete="new-password"
@@ -119,19 +151,28 @@ function ResetPasswordFormInner() {
       />
 
       {error && (
-        <p className="text-sm text-danger" role="alert">
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-danger/40 bg-background px-4 py-3 text-sm font-medium text-danger"
+        >
           {error}
-        </p>
+        </div>
       )}
 
-      <Button type="submit" disabled={loading} size="lg" className="w-full">
-        {loading ? <Spinner size="sm" /> : "Reset password"}
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        loading={loading}
+        className="w-full"
+      >
+        Reset password
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
         <Link
           href="/login"
-          className="font-semibold text-foreground underline underline-offset-4"
+          className="inline-flex min-h-[44px] items-center px-1 font-semibold text-foreground underline underline-offset-4 transition-opacity hover:opacity-80"
         >
           Back to sign in
         </Link>
@@ -142,7 +183,13 @@ function ResetPasswordFormInner() {
 
 export function ResetPasswordForm() {
   return (
-    <Suspense fallback={<div className="flex justify-center py-8"><Spinner /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex justify-center py-8">
+          <Spinner />
+        </div>
+      }
+    >
       <ResetPasswordFormInner />
     </Suspense>
   );
