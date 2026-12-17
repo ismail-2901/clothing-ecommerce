@@ -51,14 +51,14 @@ export function AnnouncementBar() {
     <div
       role="region"
       aria-label="Store announcements"
-      className="relative z-40 overflow-hidden border-b border-border/30 bg-foreground text-background transition-colors"
+      className="relative z-40 border-b border-border/30 bg-foreground text-background transition-colors"
     >
-      <div className="container-shell flex h-9 items-center justify-between gap-3 text-xs">
+      <div className="container-shell flex min-h-11 items-center justify-between gap-3 text-xs">
         <div className="flex min-w-0 flex-1 items-center justify-center gap-1 sm:justify-start">
           <button
             type="button"
             onClick={prevAnnouncement}
-            className="-my-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
             aria-label="Previous announcement"
           >
             <ChevronLeft size={14} aria-hidden="true" />
@@ -77,7 +77,7 @@ export function AnnouncementBar() {
           <button
             type="button"
             onClick={nextAnnouncement}
-            className="-my-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
             aria-label="Next announcement"
           >
             <ChevronRight size={14} aria-hidden="true" />
@@ -87,7 +87,7 @@ export function AnnouncementBar() {
         <div className="hidden shrink-0 items-center gap-4 text-[11px] font-medium uppercase tracking-[0.1em] text-background/85 md:flex">
           <Link
             href="/account/orders"
-            className="inline-flex min-h-[36px] items-center transition-colors hover:text-background"
+            className="inline-flex min-h-[44px] items-center transition-colors hover:text-background"
           >
             Track Order
           </Link>
@@ -96,7 +96,7 @@ export function AnnouncementBar() {
           </span>
           <Link
             href="/contact"
-            className="inline-flex min-h-[36px] items-center transition-colors hover:text-background"
+            className="inline-flex min-h-[44px] items-center transition-colors hover:text-background"
           >
             Client Services
           </Link>

@@ -73,15 +73,23 @@ test.describe("Storefront Shell, Command Palette & Mobile Tab Bar", () => {
     await expect(megaPanel).toBeHidden();
     await expect(womenBtn).toBeFocused();
 
-    // Keyboard ArrowDown opens Men mega-menu and Escape closes & restores focus
+    // Keyboard ArrowDown opens Men mega-menu, focuses first link, and Escape returns focus to trigger
     const menBtn = page.getByRole("button", { name: "Men", exact: true });
     await menBtn.focus();
     await page.keyboard.press("ArrowDown");
     const menPanel = page.getByRole("region", { name: /men collection menu/i });
     await expect(menPanel).toBeVisible();
+    await expect(menPanel.getByRole("link", { name: /view all men/i })).toBeFocused();
+
     await page.keyboard.press("Escape");
     await expect(menPanel).toBeHidden();
     await expect(menBtn).toBeFocused();
+
+    // Enter toggles cleanly after keyboard open/close without hover-guard interference
+    await page.keyboard.press("Enter");
+    await expect(menPanel).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(menPanel).toBeHidden();
   });
 
   test("mobile tab bar displays 5 touch-ready items on / and /shop and hides on PDP and /checkout", async ({
@@ -128,6 +136,22 @@ test.describe("Storefront Shell, Command Palette & Mobile Tab Bar", () => {
       const cls = hidden ? "" : ((await bagDialog.getAttribute("class")) ?? "");
       expect(hidden || cls.includes("translate-x-full")).toBe(true);
     }).toPass({ timeout: 5000 });
+
+    // Footer legal links clear fixed MobileTabBar when scrolled to bottom
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })
+    );
+    const tabBarBox = await tabBar.boundingBox();
+    expect(tabBarBox).not.toBeNull();
+    for (const legalName of ["Privacy Policy", "Terms of Service", "Shipping & Delivery"]) {
+      const link = page.locator("footer").getByRole("link", { name: legalName });
+      await expect(link).toBeVisible();
+      await expect(async () => {
+        const linkBox = await link.boundingBox();
+        expect(linkBox).not.toBeNull();
+        expect(linkBox!.y + linkBox!.height).toBeLessThanOrEqual(tabBarBox!.y);
+      }).toPass({ timeout: 3000 });
+    }
 
     // Visible on /shop and discover live product slug dynamically
     await page.goto("/shop");
@@ -176,5 +200,25 @@ test.describe("Storefront Shell, Command Palette & Mobile Tab Bar", () => {
     expect(
       axeResults.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
     ).toEqual([]);
+
+    // Announcement bar touch targets remain unclipped (>= 44px) on tablet & desktop viewports
+    if (viewport && viewport.width >= 768) {
+      const annRegion = page.getByRole("region", { name: "Store announcements" });
+      const annBox = await annRegion.boundingBox();
+      expect(annBox).not.toBeNull();
+      expect(annBox!.height).toBeGreaterThanOrEqual(44);
+
+      for (const control of [
+        annRegion.getByRole("button", { name: "Previous announcement" }),
+        annRegion.getByRole("button", { name: "Next announcement" }),
+        annRegion.getByRole("link", { name: "Track Order" }),
+        annRegion.getByRole("link", { name: "Client Services" })
+      ]) {
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+      }
+    }
   });
 });

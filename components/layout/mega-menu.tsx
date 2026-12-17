@@ -167,6 +167,7 @@ export function DesktopNav({
   activeMega,
   megaMenuId,
   onHoverMega,
+  onOpenMegaFromKeyboard,
   onToggleMega,
   onLeaveMega,
   triggerRefs
@@ -174,6 +175,7 @@ export function DesktopNav({
   activeMega: MegaMenuKey | null;
   megaMenuId: string;
   onHoverMega: (key: MegaMenuKey) => void;
+  onOpenMegaFromKeyboard: (key: MegaMenuKey) => void;
   onToggleMega: (key: MegaMenuKey) => void;
   onLeaveMega: () => void;
   triggerRefs: MutableRefObject<Partial<Record<MegaMenuKey, HTMLButtonElement | null>>>;
@@ -211,7 +213,7 @@ export function DesktopNav({
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
-                  onHoverMega(label);
+                  onOpenMegaFromKeyboard(label);
                 }
               }}
               className={cn(
@@ -244,6 +246,7 @@ export function MegaMenu({
   id,
   activeItem,
   menuData,
+  firstLinkRef,
   onMouseEnter,
   onMouseLeave,
   onNavigate,
@@ -252,6 +255,7 @@ export function MegaMenu({
   id: string;
   activeItem: MegaMenuKey | null;
   menuData: Record<MegaMenuKey, MegaMenuData>;
+  firstLinkRef?: MutableRefObject<HTMLAnchorElement | null>;
   onMouseEnter: (item: MegaMenuKey) => void;
   onMouseLeave: () => void;
   onNavigate: () => void;
@@ -301,6 +305,7 @@ export function MegaMenu({
                   }
                 >
                   <Link
+                    ref={idx === 0 ? firstLinkRef : undefined}
                     href={cat.href}
                     onClick={onNavigate}
                     className={

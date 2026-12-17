@@ -45,6 +45,8 @@ export function SiteHeader({ initialCategories }: { initialCategories?: Category
   const themePopoverRef = useRef<HTMLDivElement | null>(null);
   const activeMegaRef = useRef<MegaMenuKey | null>(null);
   const hoverOpenedRef = useRef<{ key: MegaMenuKey; at: number } | null>(null);
+  const focusMegaOnOpenRef = useRef(false);
+  const megaFirstLinkRef = useRef<HTMLAnchorElement | null>(null);
   const triggerRefs = useRef<Partial<Record<MegaMenuKey, HTMLButtonElement | null>>>({});
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const megaMenuId = "elaris-desktop-mega-menu";
@@ -87,6 +89,23 @@ export function SiteHeader({ initialCategories }: { initialCategories?: Category
     }
     setMegaState(key);
   }, [setMegaState]);
+
+  const handleOpenMegaFromKeyboard = useCallback((key: MegaMenuKey) => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverOpenedRef.current = null;
+    if (activeMegaRef.current === key) {
+      megaFirstLinkRef.current?.focus();
+      return;
+    }
+    focusMegaOnOpenRef.current = true;
+    setMegaState(key);
+  }, [setMegaState]);
+
+  useEffect(() => {
+    if (!activeMega || !focusMegaOnOpenRef.current) return;
+    focusMegaOnOpenRef.current = false;
+    megaFirstLinkRef.current?.focus();
+  }, [activeMega]);
 
   const handleLeaveMega = useCallback(() => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
@@ -158,6 +177,7 @@ export function SiteHeader({ initialCategories }: { initialCategories?: Category
               activeMega={activeMega}
               megaMenuId={megaMenuId}
               onHoverMega={handleHoverMega}
+              onOpenMegaFromKeyboard={handleOpenMegaFromKeyboard}
               onToggleMega={handleToggleMega}
               onLeaveMega={handleLeaveMega}
               triggerRefs={triggerRefs}
@@ -217,6 +237,7 @@ export function SiteHeader({ initialCategories }: { initialCategories?: Category
           id={megaMenuId}
           activeItem={activeMega}
           menuData={menuData}
+          firstLinkRef={megaFirstLinkRef}
           onMouseEnter={handleHoverMega}
           onMouseLeave={handleLeaveMega}
           onNavigate={() => closeMega(false)}

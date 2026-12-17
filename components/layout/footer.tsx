@@ -52,7 +52,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="border-t border-border bg-surface pt-14 pb-12 text-foreground">
+    <footer className="border-t border-border bg-surface pt-14 pb-[calc(6rem+env(safe-area-inset-bottom))] text-foreground lg:pb-12">
       <div className="container-shell space-y-10">
         <div className="grid items-start gap-10 lg:grid-cols-[1.15fr_1.85fr]">
           <div className="space-y-4">
