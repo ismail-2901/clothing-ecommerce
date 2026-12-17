@@ -96,7 +96,7 @@ All tokens live in `app/globals.css` as CSS variables mapped through Tailwind 4
 - Radii: 10 / 14 / 20 / 28 px; buttons and chips are pills.
 - Shadows: soft, warm-tinted (`rgb(26 23 20 / x)`), 3 levels.
 - Motion: 160–240ms, easing `cubic-bezier(.2,.8,.2,1)` ("spring-ish");
-  View Transitions (Next 16 `experimental.viewTransition`) for route changes and
+  React `<ViewTransition>` (works in Next 16 App Router with no config) for route changes and
   card→PDP image morph. All disabled under `prefers-reduced-motion`.
 - Touch targets ≥ 44×44px.
 
