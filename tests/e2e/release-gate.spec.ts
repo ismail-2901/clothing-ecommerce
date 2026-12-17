@@ -1,6 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type APIRequestContext } from "@playwright/test";
 
-const PDP_URL = "/products/black-linen-shirt";
+let cachedPdpUrl: string | null = null;
+
+async function resolvePdpUrl(request: APIRequestContext): Promise<string> {
+  if (cachedPdpUrl) return cachedPdpUrl;
+  const res = await request.get("/api/products?per_page=1");
+  expect(res.ok()).toBe(true);
+  const { products = [] } = (await res.json()) as { products?: Array<{ slug: string }> };
+  expect(products.length, "Catalog must have at least one published product").toBeGreaterThan(0);
+  cachedPdpUrl = `/products/${products[0].slug}`;
+  return cachedPdpUrl;
+}
 
 test.describe("Release-Gate: Detailed PDP LCP Verification (Cold vs Warm)", () => {
   test.describe.configure({ mode: "serial" });
@@ -50,7 +60,8 @@ test.describe("Release-Gate: Detailed PDP LCP Verification (Cold vs Warm)", () =
 
   // 5 Cold runs: brand new context each time
   for (let i = 1; i <= 5; i++) {
-    test(`Cold Run #${i} — Mobile PDP`, async ({ browser }) => {
+    test(`Cold Run #${i} — Mobile PDP`, async ({ browser, request }) => {
+      const pdpUrl = await resolvePdpUrl(request);
       // Create new incognito context (zero cache)
       const context = await browser.newContext({
         viewport: { width: 412, height: 915 },
@@ -63,7 +74,7 @@ test.describe("Release-Gate: Detailed PDP LCP Verification (Cold vs Warm)", () =
       await page.addInitScript(vitalsInitScript);
 
       const navStart = Date.now();
-      const response = await page.goto(PDP_URL, { waitUntil: "load", timeout: 45000 });
+      const response = await page.goto(pdpUrl, { waitUntil: "load", timeout: 45000 });
       await page.waitForTimeout(1500);
 
       const data = await page.evaluate(() => {
@@ -92,7 +103,8 @@ test.describe("Release-Gate: Detailed PDP LCP Verification (Cold vs Warm)", () =
   }
 
   // 5 Warm runs: single context navigating repeatedly
-  test("5 Warm Runs — Mobile PDP (reusing session cache)", async ({ browser }) => {
+  test("5 Warm Runs — Mobile PDP (reusing session cache)", async ({ browser, request }) => {
+    const pdpUrl = await resolvePdpUrl(request);
     const context = await browser.newContext({
       viewport: { width: 412, height: 915 },
       userAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
@@ -103,12 +115,12 @@ test.describe("Release-Gate: Detailed PDP LCP Verification (Cold vs Warm)", () =
     const page = await context.newPage();
 
     // Initial prime load
-    await page.goto(PDP_URL, { waitUntil: "load" });
+    await page.goto(pdpUrl, { waitUntil: "load" });
     await page.waitForTimeout(1000);
 
     for (let i = 1; i <= 5; i++) {
       await page.addInitScript(vitalsInitScript);
-      await page.goto(PDP_URL, { waitUntil: "load", timeout: 45000 });
+      await page.goto(pdpUrl, { waitUntil: "load", timeout: 45000 });
       await page.waitForTimeout(1000);
 
       const data = await page.evaluate(() => {
@@ -141,13 +153,14 @@ test.describe("Release-Gate: Throttled Mobile Network & CPU Performance", () => 
   const routes = [
     { name: "Homepage", url: "/" },
     { name: "Catalog", url: "/shop" },
-    { name: "PDP", url: PDP_URL },
+    { name: "PDP", url: null as string | null },
     { name: "Cart", url: "/cart" },
     { name: "Checkout", url: "/checkout" }
   ];
 
   for (const r of routes) {
-    test(`Throttled Mobile (Slow 4G / 4x CPU proxy) — ${r.name}`, async ({ browser }) => {
+    test(`Throttled Mobile (Slow 4G / 4x CPU proxy) — ${r.name}`, async ({ browser, request }) => {
+      const targetUrl = r.url ?? (await resolvePdpUrl(request));
       const context = await browser.newContext({
         viewport: { width: 412, height: 915 },
         isMobile: true,
@@ -193,7 +206,7 @@ test.describe("Release-Gate: Throttled Mobile Network & CPU Performance", () => 
       });
 
       const start = Date.now();
-      await page.goto(r.url, { waitUntil: "domcontentloaded", timeout: 45000 });
+      await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
       await page.waitForTimeout(3000);
 
       // Measure simulated interaction latency (INP proxy)
