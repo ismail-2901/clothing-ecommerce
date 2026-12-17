@@ -14,6 +14,7 @@ if (fs.existsSync(publicSrc)) {
   fs.cpSync(publicSrc, publicDst, { recursive: true });
 }
 
+process.env.HOSTNAME = "127.0.0.1";
 process.env.PORT = process.env.PORT || "3001";
 process.env.ENABLE_STYLEGUIDE = process.env.ENABLE_STYLEGUIDE || "1";
 
