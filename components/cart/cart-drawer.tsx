@@ -1,7 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, ShoppingBag } from "lucide-react";
 import { CartItemRow } from "@/components/cart/cart-item-row";
 import { useCart } from "@/components/cart/cart-provider";
@@ -24,6 +25,18 @@ export function CartDrawer() {
     updateQuantity,
     removeItem
   } = useCart();
+
+  const pathname = usePathname();
+  const prevPathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      if (isDrawerOpen) {
+        closeDrawer();
+      }
+    }
+  }, [pathname, isDrawerOpen, closeDrawer]);
 
   const mounted = useSyncExternalStore(
     emptySubscribe,

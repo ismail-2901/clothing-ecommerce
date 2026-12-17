@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, RotateCcw, ShieldCheck, Tag, Truck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,7 @@ export function CartOrderSummary({
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const totals = useMemo(() => {
     if (!appliedCoupon) {
@@ -111,8 +112,9 @@ export function CartOrderSummary({
   const handleApplyCoupon = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const code = couponCode.trim().toUpperCase();
-    if (!code) return;
+    if (!code || couponLoading || submittingRef.current) return;
 
+    submittingRef.current = true;
     setCouponError(null);
     setCouponLoading(true);
     try {
@@ -149,6 +151,7 @@ export function CartOrderSummary({
     } catch {
       setCouponError("Could not validate coupon. Please try again.");
     } finally {
+      submittingRef.current = false;
       setCouponLoading(false);
     }
   };
@@ -271,6 +274,7 @@ export function CartOrderSummary({
                   }}
                   placeholder="Enter code"
                   autoComplete="off"
+                  disabled={couponLoading}
                   error={couponError ?? undefined}
                 />
               </div>

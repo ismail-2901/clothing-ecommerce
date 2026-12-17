@@ -58,7 +58,7 @@ export function CartItemRow({
       {item.image ? (
         <Image
           src={item.image}
-          alt={item.name}
+          alt={productHref ? "" : item.name}
           fill
           className="object-cover object-top"
           sizes={compact ? "72px" : "(min-width: 640px) 96px, 80px"}
@@ -84,6 +84,8 @@ export function CartItemRow({
           <Link
             href={productHref}
             onClick={onNavigate}
+            aria-hidden="true"
+            tabIndex={-1}
             className="shrink-0 rounded-[var(--radius-sm)]"
           >
             {thumbnail}

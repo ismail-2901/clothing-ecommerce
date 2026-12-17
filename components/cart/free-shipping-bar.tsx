@@ -22,8 +22,10 @@ export function FreeShippingBar({
   const clampedSubtotal = Math.max(0, Math.round(subtotalMinor));
   const remainingMinor = Math.max(0, safeThreshold - clampedSubtotal);
   const progressValue = Math.min(clampedSubtotal, safeThreshold);
-  const progressPct = Math.min(100, Math.round((progressValue / safeThreshold) * 100));
   const isUnlocked = clampedSubtotal >= safeThreshold;
+  const progressPct = isUnlocked
+    ? 100
+    : Math.min(99, Math.floor((progressValue / safeThreshold) * 100));
 
   return (
     <div
