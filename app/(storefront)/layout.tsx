@@ -1,7 +1,9 @@
-import { CartProvider } from "@/components/cart/cart-provider";
 import { CartDrawer } from "@/components/cart/cart-drawer";
+import { CartProvider } from "@/components/cart/cart-provider";
 import { Footer } from "@/components/layout/footer";
+import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { SiteHeader } from "@/components/layout/site-header";
+import { ToastProvider } from "@/components/ui/toast";
 import { WishlistProvider } from "@/components/wishlist/wishlist-provider";
 import { FloatingAssistantLazy } from "@/components/ai/floating-assistant-lazy";
 import { getCachedCategories } from "@/lib/cache/db-cache";
@@ -16,15 +18,18 @@ export default async function StorefrontLayout({
   const categories = await getCachedCategories();
 
   return (
-    <CartProvider>
-      <WishlistProvider>
-        <SiteHeader initialCategories={categories} />
-        <main>{children}</main>
-        <Footer />
-        <FloatingAssistantLazy />
-        {/* Cart drawer — always mounted, slides in on openDrawer() */}
-        <CartDrawer />
-      </WishlistProvider>
-    </CartProvider>
+    <ToastProvider>
+      <CartProvider>
+        <WishlistProvider>
+          <SiteHeader initialCategories={categories} />
+          <main className="pb-24 lg:pb-0">{children}</main>
+          <Footer />
+          <FloatingAssistantLazy />
+          <MobileTabBar />
+          {/* Cart drawer — always mounted, slides in on openDrawer() */}
+          <CartDrawer />
+        </WishlistProvider>
+      </CartProvider>
+    </ToastProvider>
   );
 }

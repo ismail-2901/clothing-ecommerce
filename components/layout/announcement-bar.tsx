@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { storePolicies } from "@/config/store";
 
-const announcements = [
+const ANNOUNCEMENTS = [
   {
     text: `${storePolicies.shipping.freeDeliveryText} · Easy returns within ${storePolicies.returns.days} days`,
     tag: "Complimentary Delivery"
@@ -24,49 +24,52 @@ export function AnnouncementBar() {
   const [current, setCurrent] = useState(0);
 
   const prevAnnouncement = useCallback(() => {
-    setCurrent((c) => (c === 0 ? announcements.length - 1 : c - 1));
+    setCurrent((c) => (c === 0 ? ANNOUNCEMENTS.length - 1 : c - 1));
   }, []);
 
   const nextAnnouncement = useCallback(() => {
-    setCurrent((c) => (c === announcements.length - 1 ? 0 : c + 1));
+    setCurrent((c) => (c === ANNOUNCEMENTS.length - 1 ? 0 : c + 1));
   }, []);
 
   useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (mq.matches) return;
 
     const timer = setInterval(() => {
-      setCurrent((c) => (c === announcements.length - 1 ? 0 : c + 1));
+      setCurrent((c) => (c === ANNOUNCEMENTS.length - 1 ? 0 : c + 1));
     }, 6000);
 
     return () => clearInterval(timer);
   }, []);
 
-  const active = announcements[current];
+  const active = ANNOUNCEMENTS[current];
 
   return (
-    <aside
-      className="relative z-50 border-b border-stone-800 bg-[#1c1917] text-stone-200 transition-colors"
-      aria-label="Announcements & Store Services"
+    <div
+      role="region"
+      aria-label="Store announcements"
+      className="relative z-40 overflow-hidden border-b border-border/30 bg-foreground text-background transition-colors"
     >
-      <div className="container-shell flex h-9 items-center justify-between text-[11px]">
-        {/* Left & Center: Cycling promotional announcements */}
-        <div className="flex flex-1 items-center justify-center sm:justify-start gap-2 min-w-0">
+      <div className="container-shell flex h-9 items-center justify-between gap-3 text-xs">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1 sm:justify-start">
           <button
             type="button"
             onClick={prevAnnouncement}
-            className="hidden sm:inline-flex h-6 w-6 items-center justify-center rounded-full text-stone-400 hover:text-stone-100 hover:bg-stone-800 transition-colors"
+            className="-my-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
             aria-label="Previous announcement"
           >
-            <ChevronLeft size={13} />
+            <ChevronLeft size={14} aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-2 overflow-hidden px-1">
-            <span className="hidden lg:inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 text-[10px] font-semibold text-amber-300 uppercase tracking-widest">
-              <Sparkles size={10} className="text-amber-400" />
+          <div className="flex min-w-0 items-center gap-2 overflow-hidden px-1">
+            <span className="hidden lg:inline-flex shrink-0 items-center gap-1 rounded-full border border-background/25 bg-background/10 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-background">
+              <Sparkles size={10} aria-hidden="true" />
               {active.tag}
             </span>
-            <p className="truncate font-medium tracking-[0.1em] text-stone-300 uppercase text-center sm:text-left transition-opacity duration-300">
+            <p className="truncate text-center text-[11px] font-medium uppercase tracking-[0.08em] text-background/90 sm:text-left">
               {active.text}
             </p>
           </div>
@@ -74,30 +77,31 @@ export function AnnouncementBar() {
           <button
             type="button"
             onClick={nextAnnouncement}
-            className="hidden sm:inline-flex h-6 w-6 items-center justify-center rounded-full text-stone-400 hover:text-stone-100 hover:bg-stone-800 transition-colors"
+            className="-my-1 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-background/75 transition-colors hover:bg-background/10 hover:text-background sm:inline-flex cursor-pointer"
             aria-label="Next announcement"
           >
-            <ChevronRight size={13} />
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Right: Curated utility links with subtle champagne gold hover */}
-        <div className="hidden md:flex items-center gap-5 text-[11px] font-medium uppercase tracking-[0.12em] text-stone-400 shrink-0">
+        <div className="hidden shrink-0 items-center gap-4 text-[11px] font-medium uppercase tracking-[0.1em] text-background/85 md:flex">
           <Link
             href="/account/orders"
-            className="hover:text-amber-300 transition-colors duration-150"
+            className="inline-flex min-h-[36px] items-center transition-colors hover:text-background"
           >
             Track Order
           </Link>
-          <span className="text-stone-700" aria-hidden="true">|</span>
+          <span className="text-background/35" aria-hidden="true">
+            |
+          </span>
           <Link
             href="/contact"
-            className="hover:text-amber-300 transition-colors duration-150"
+            className="inline-flex min-h-[36px] items-center transition-colors hover:text-background"
           >
             Client Services
           </Link>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

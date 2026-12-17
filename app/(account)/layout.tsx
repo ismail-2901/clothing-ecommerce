@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { FloatingAssistant } from "@/components/ai/floating-assistant";
+import { FloatingAssistantLazy } from "@/components/ai/floating-assistant-lazy";
+import { CartDrawer } from "@/components/cart/cart-drawer";
 import { CartProvider } from "@/components/cart/cart-provider";
 import { Footer } from "@/components/layout/footer";
+import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
 import { SiteHeader } from "@/components/layout/site-header";
+import { ToastProvider } from "@/components/ui/toast";
 import { WishlistProvider } from "@/components/wishlist/wishlist-provider";
 import { getServerSession } from "@/lib/auth/server";
 import { prisma } from "@/db/prisma";
@@ -36,13 +39,17 @@ export default async function AccountLayout({
     : undefined;
 
   return (
-    <CartProvider>
-      <WishlistProvider serverProductIds={serverProductIds}>
-        <SiteHeader initialCategories={categories} />
-        <main>{children}</main>
-        <Footer />
-        <FloatingAssistant />
-      </WishlistProvider>
-    </CartProvider>
+    <ToastProvider>
+      <CartProvider>
+        <WishlistProvider serverProductIds={serverProductIds}>
+          <SiteHeader initialCategories={categories} />
+          <main className="pb-24 lg:pb-0">{children}</main>
+          <Footer />
+          <FloatingAssistantLazy />
+          <MobileTabBar />
+          <CartDrawer />
+        </WishlistProvider>
+      </CartProvider>
+    </ToastProvider>
   );
 }
