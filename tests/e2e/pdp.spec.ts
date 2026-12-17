@@ -1,6 +1,32 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+type ApiVariant = {
+  id: string;
+  sku: string;
+  color: string;
+  size: string;
+  price: number;
+  compareAtPrice?: number;
+  stock: number;
+};
+
+type ApiProduct = {
+  slug: string;
+  name: string;
+  variants: ApiVariant[];
+};
+
+function expectedStockLabel(stock: number): string {
+  if (stock <= 0) return "Out of stock";
+  if (stock <= 4) return `Only ${stock} left`;
+  return "In stock";
+}
+
+function formatBdtMinor(amountMinor: number): string {
+  return `BDT ${Math.round(amountMinor / 100).toLocaleString("en-US")}`;
+}
+
 async function discoverProductHrefs(page: Page, minCount = 2): Promise<string[]> {
   await page.goto("/shop");
   const links = page.locator("main a[href^='/products/']");
@@ -18,69 +44,172 @@ async function discoverProductHrefs(page: Page, minCount = 2): Promise<string[]>
   return hrefs;
 }
 
+async function discoverMultiVariantProduct(page: Page): Promise<{
+  product: ApiProduct;
+  defaultVariant: ApiVariant;
+  alternateVariant: ApiVariant;
+}> {
+  const res = await page.request.get("/api/products?per_page=50");
+  expect(res.ok()).toBe(true);
+  const data = (await res.json()) as { products?: ApiProduct[] };
+  const products = data.products ?? [];
+
+  type Candidate = {
+    product: ApiProduct;
+    defaultVariant: ApiVariant;
+    alternateVariant: ApiVariant;
+    score: number;
+  };
+
+  let best: Candidate | null = null;
+
+  for (const product of products) {
+    const defaultVariant = product.variants.find((v) => v.stock > 0) ?? product.variants[0];
+    if (!defaultVariant) continue;
+
+    for (const candidate of product.variants) {
+      const sameColor =
+        candidate.color.trim().toLowerCase() === defaultVariant.color.trim().toLowerCase();
+      const sameSize =
+        candidate.size.trim().toLowerCase() === defaultVariant.size.trim().toLowerCase();
+      if (sameColor && sameSize) continue;
+
+      // Reachable via UI: either in-stock variant, or first variant of an entirely out-of-stock color
+      const variantsOfColor = product.variants.filter(
+        (v) => v.color.trim().toLowerCase() === candidate.color.trim().toLowerCase()
+      );
+      const isOosColorDefault =
+        !sameColor &&
+        variantsOfColor.every((v) => v.stock <= 0) &&
+        variantsOfColor[0]?.id === candidate.id;
+      const isSelectable = candidate.stock > 0 || isOosColorDefault;
+      if (!isSelectable) continue;
+
+      let score = 1;
+      if (candidate.price !== defaultVariant.price) score += 8;
+      if (expectedStockLabel(candidate.stock) !== expectedStockLabel(defaultVariant.stock)) {
+        score += 4;
+      }
+      if (!sameColor) score += 2;
+      if (!sameSize && candidate.stock > 0) score += 2;
+
+      if (!best || score > best.score) {
+        best = { product, defaultVariant, alternateVariant: candidate, score };
+      }
+    }
+  }
+
+  expect(
+    best,
+    "Catalog must contain at least one multi-variant product with a switchable size or color"
+  ).not.toBeNull();
+
+  return {
+    product: best!.product,
+    defaultVariant: best!.defaultVariant,
+    alternateVariant: best!.alternateVariant
+  };
+}
+
 test.describe("Product Detail Page (Modular Editorial PDP)", () => {
-  test("renders gallery, buy box, variant selection, zero overflow, and passes axe", async ({
-    page
+  test("renders gallery, buy box, switches variants with updated readouts/stock/price, zero overflow, and passes axe", async ({
+    page,
+    viewport
   }) => {
-    const [firstHref] = await discoverProductHrefs(page, 1);
-    await page.goto(firstHref);
+    const { product, defaultVariant, alternateVariant } =
+      await discoverMultiVariantProduct(page);
+    await page.goto(`/products/${product.slug}`);
 
     // Editorial serif H1 >= 28px and Breadcrumbs
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toBeVisible();
     const h1Size = await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(h1Size).toBeGreaterThanOrEqual(28);
-
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
 
-    // Primary gallery frame on solid surface with priority hero image
+    // Primary gallery frame on solid surface with priority hero image & valid slide tabIndex
     const galleryStage = page.locator("[data-testid='pdp-gallery-stage']");
     await expect(galleryStage).toBeVisible();
     const primaryImg = galleryStage.locator("img").first();
     await expect(primaryImg).toBeVisible();
     await expect(primaryImg).toHaveAttribute("fetchpriority", "high");
+    const slideButtons = galleryStage.locator("button[aria-label^='Zoom ']");
+    const slideCount = await slideButtons.count();
+    expect(slideCount).toBeGreaterThan(0);
+    await expect(slideButtons.first()).toHaveAttribute("tabindex", "0");
+    if (slideCount > 1) {
+      await expect(slideButtons.nth(1)).toHaveAttribute("tabindex", "-1");
+    }
 
-    // Stock badge + Price visible in buy box
     const buyBox = page.locator("[data-testid='pdp-buy-box']");
     await expect(buyBox).toBeVisible();
     const stockStatus = buyBox.locator("[data-testid='pdp-stock-status']");
-    await expect(stockStatus).toBeVisible();
+    await expect(stockStatus).toContainText(expectedStockLabel(defaultVariant.stock));
+    await expect(buyBox).toContainText(formatBdtMinor(defaultVariant.price));
 
-    // Size chip touch targets >= 44px and interactive selection
-    const sizeGroup = buyBox.getByRole("group", { name: /select size/i });
-    if (await sizeGroup.isVisible().catch(() => false)) {
-      const enabledSizes = sizeGroup.locator("button:not([disabled])");
-      const enabledCount = await enabledSizes.count();
-      expect(enabledCount).toBeGreaterThan(0);
-
-      const firstSizeBox = await enabledSizes.first().boundingBox();
-      expect(firstSizeBox).not.toBeNull();
-      expect(firstSizeBox!.height).toBeGreaterThanOrEqual(44);
-
-      if (enabledCount > 1) {
-        const targetSize = enabledSizes.nth(1);
-        await targetSize.click();
-        await expect(targetSize).toHaveAttribute("aria-pressed", "true");
-      }
-    }
-
-    // Color swatch touch targets >= 44x44px and interactive selection
+    // Verify touch targets >= 44px on size & color selectors
     const colorGroup = buyBox.getByRole("group", { name: /select color/i });
-    if (await colorGroup.isVisible().catch(() => false)) {
-      const colorBtns = colorGroup.locator("button");
-      const colorCount = await colorBtns.count();
-      expect(colorCount).toBeGreaterThan(0);
+    const sizeGroup = buyBox.getByRole("group", { name: /select size/i });
 
-      const firstColorBox = await colorBtns.first().boundingBox();
+    if (await colorGroup.isVisible().catch(() => false)) {
+      const firstColorBox = await colorGroup.locator("button").first().boundingBox();
       expect(firstColorBox).not.toBeNull();
       expect(firstColorBox!.width).toBeGreaterThanOrEqual(44);
       expect(firstColorBox!.height).toBeGreaterThanOrEqual(44);
+    }
 
-      if (colorCount > 1) {
-        const secondColor = colorBtns.nth(1);
-        await secondColor.click();
-        await expect(secondColor).toHaveAttribute("aria-pressed", "true");
-        await expect(stockStatus).toBeVisible();
+    if (await sizeGroup.isVisible().catch(() => false)) {
+      const firstSizeBox = await sizeGroup.locator("button:not([disabled])").first().boundingBox();
+      expect(firstSizeBox).not.toBeNull();
+      expect(firstSizeBox!.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // Switch to the alternate variant (color and/or size) and assert readouts update
+    let switched = false;
+    const colorChanged =
+      alternateVariant.color.trim().toLowerCase() !== defaultVariant.color.trim().toLowerCase();
+    const sizeChanged =
+      alternateVariant.size.trim().toLowerCase() !== defaultVariant.size.trim().toLowerCase();
+
+    if (colorChanged && alternateVariant.color.trim()) {
+      const escapedColor = alternateVariant.color.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const colorBtn = colorGroup.getByRole("button", {
+        name: new RegExp(`^Select color ${escapedColor}( \\(out of stock\\))?$`, "i")
+      });
+      await expect(colorBtn).toBeVisible();
+      await colorBtn.click();
+      await expect(colorBtn).toHaveAttribute("aria-pressed", "true");
+      await expect(buyBox).toContainText(`Color: ${alternateVariant.color}`);
+      switched = true;
+    }
+
+    if (sizeChanged && alternateVariant.size.trim() && alternateVariant.stock > 0) {
+      const sizeBtn = sizeGroup.getByRole("button", {
+        name: new RegExp(`^Size ${alternateVariant.size.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`, "i")
+      });
+      await expect(sizeBtn).toBeVisible();
+      await expect(sizeBtn).toBeEnabled();
+      await sizeBtn.click();
+      await expect(sizeBtn).toHaveAttribute("aria-pressed", "true");
+      await expect(buyBox).toContainText(`Size: ${alternateVariant.size}`);
+      switched = true;
+    }
+
+    expect(switched).toBe(true);
+
+    // Assert updated price, stock status, and mobile-bar summary reflect the selected variant
+    await expect(buyBox).toContainText(formatBdtMinor(alternateVariant.price));
+    await expect(stockStatus).toContainText(expectedStockLabel(alternateVariant.stock));
+
+    if (viewport && viewport.width < 1024) {
+      const mobileBar = page.locator("[data-testid='pdp-mobile-bar']");
+      await expect(mobileBar).toBeVisible();
+      await expect(mobileBar).toContainText(formatBdtMinor(alternateVariant.price));
+      if (alternateVariant.color.trim()) {
+        await expect(mobileBar).toContainText(alternateVariant.color);
+      }
+      if (alternateVariant.size.trim() && alternateVariant.stock > 0) {
+        await expect(mobileBar).toContainText(alternateVariant.size);
       }
     }
 

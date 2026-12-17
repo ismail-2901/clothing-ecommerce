@@ -34,27 +34,41 @@ export function PdpGallery({
   const hasMultiple = safeImages.length > 1;
 
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const safeIndexRef = useRef(safeIndex);
   const programmaticTargetRef = useRef<number | null>(null);
   const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
 
-  const scrollTrackTo = useCallback((nextIndex: number) => {
-    const track = trackRef.current;
-    if (!track || track.clientWidth <= 0) return;
-    if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
-    programmaticTargetRef.current = nextIndex;
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    track.scrollTo({
-      left: nextIndex * track.clientWidth,
-      behavior: prefersReduced ? "auto" : "smooth"
-    });
-    programmaticTimerRef.current = setTimeout(() => {
-      programmaticTargetRef.current = null;
-    }, 450);
+  useEffect(() => {
+    safeIndexRef.current = safeIndex;
+  }, [safeIndex]);
+
+  const clearProgrammaticLock = useCallback(() => {
+    if (programmaticTimerRef.current) {
+      clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = null;
+    }
+    programmaticTargetRef.current = null;
   }, []);
+
+  const scrollTrackTo = useCallback(
+    (nextIndex: number) => {
+      const track = trackRef.current;
+      if (!track || track.clientWidth <= 0) return;
+      clearProgrammaticLock();
+      programmaticTargetRef.current = nextIndex;
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      track.scrollTo({
+        left: nextIndex * track.clientWidth,
+        behavior: prefersReduced ? "auto" : "smooth"
+      });
+      programmaticTimerRef.current = setTimeout(clearProgrammaticLock, 700);
+    },
+    [clearProgrammaticLock]
+  );
 
   const selectSlide = useCallback(
     (nextIndex: number) => {
@@ -68,23 +82,50 @@ export function PdpGallery({
 
   const handleTrackScroll = useCallback(() => {
     const track = trackRef.current;
-    if (!track || track.clientWidth <= 0) return;
+    if (!track || track.clientWidth <= 0 || programmaticTargetRef.current !== null) return;
     const bounded = Math.min(
       Math.max(0, Math.round(track.scrollLeft / track.clientWidth)),
       safeImages.length - 1
     );
-    if (programmaticTargetRef.current !== null) {
-      if (bounded === programmaticTargetRef.current) programmaticTargetRef.current = null;
-      return;
-    }
     if (bounded !== safeIndex) onSelectIndex(bounded);
   }, [onSelectIndex, safeImages.length, safeIndex]);
 
   useEffect(() => {
-    return () => {
-      if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
+    const track = trackRef.current;
+    if (!track || !hasMultiple) return () => clearProgrammaticLock();
+
+    const onScrollEnd = () => clearProgrammaticLock();
+    track.addEventListener("scrollend", onScrollEnd);
+
+    let lastWidth = track.clientWidth;
+    const snapOnResize = () => {
+      const w = track.clientWidth;
+      if (w <= 0 || w === lastWidth) return;
+      lastWidth = w;
+      const idx = safeIndexRef.current;
+      if (idx > 0) {
+        clearProgrammaticLock();
+        programmaticTargetRef.current = idx;
+        track.scrollLeft = idx * w;
+        programmaticTimerRef.current = setTimeout(clearProgrammaticLock, 200);
+      }
     };
-  }, []);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(snapOnResize);
+      ro.observe(track);
+    } else {
+      window.addEventListener("resize", snapOnResize);
+    }
+
+    return () => {
+      track.removeEventListener("scrollend", onScrollEnd);
+      if (ro) ro.disconnect();
+      else window.removeEventListener("resize", snapOnResize);
+      clearProgrammaticLock();
+    };
+  }, [clearProgrammaticLock, hasMultiple]);
 
   useEffect(() => {
     if (!lightboxOpen || !hasMultiple) return;
@@ -159,7 +200,7 @@ export function PdpGallery({
             {safeImages.map((img, idx) => {
               const isPrimary = idx === 0;
               const frame = (
-                <div className="relative h-full w-full bg-muted">
+                <span className="relative block h-full w-full bg-muted">
                   <Image
                     src={img.src}
                     alt={img.alt || `${productName} view ${idx + 1}`}
@@ -172,14 +213,18 @@ export function PdpGallery({
                     sizes="(min-width: 1280px) 48vw, (min-width: 1024px) 52vw, 100vw"
                     className="object-cover object-top transition-transform duration-[var(--dur-slow)] ease-[var(--ease-spring)] group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                   />
-                </div>
+                </span>
               );
 
               return (
                 <button
                   key={`${img.src}-${idx}`}
                   type="button"
-                  onClick={() => handleLightboxChange(true)}
+                  tabIndex={idx === safeIndex ? 0 : -1}
+                  onClick={() => {
+                    if (idx !== safeIndex) selectSlide(idx);
+                    handleLightboxChange(true);
+                  }}
                   aria-label={`Zoom ${productName} photo ${idx + 1}`}
                   className="relative h-full w-full shrink-0 snap-center cursor-zoom-in rounded-none border-0 bg-muted p-0 text-left focus-visible:outline-offset-[-4px]"
                 >
@@ -193,40 +238,19 @@ export function PdpGallery({
             })}
           </div>
 
-          <IconButton
-            label="Open full-size image"
-            variant="glass"
-            size="sm"
-            onClick={() => handleLightboxChange(true)}
-            className="absolute top-3 right-3 z-20"
-          >
+          <IconButton label="Open full-size image" variant="glass" size="sm" onClick={() => handleLightboxChange(true)} className="absolute top-3 right-3 z-20">
             <Maximize2 size={17} aria-hidden="true" />
           </IconButton>
 
           {hasMultiple && (
             <>
-              <IconButton
-                label="Previous image"
-                variant="glass"
-                size="sm"
-                onClick={() => selectSlide(safeIndex - 1)}
-                className="absolute top-1/2 left-3 z-20 -translate-y-1/2 opacity-90 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-              >
+              <IconButton label="Previous image" variant="glass" size="sm" onClick={() => selectSlide(safeIndex - 1)} className="absolute top-1/2 left-3 z-20 -translate-y-1/2 opacity-90 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100">
                 <ChevronLeft size={18} aria-hidden="true" />
               </IconButton>
-              <IconButton
-                label="Next image"
-                variant="glass"
-                size="sm"
-                onClick={() => selectSlide(safeIndex + 1)}
-                className="absolute top-1/2 right-3 z-20 -translate-y-1/2 opacity-90 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-              >
+              <IconButton label="Next image" variant="glass" size="sm" onClick={() => selectSlide(safeIndex + 1)} className="absolute top-1/2 right-3 z-20 -translate-y-1/2 opacity-90 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100">
                 <ChevronRight size={18} aria-hidden="true" />
               </IconButton>
-              <div
-                aria-hidden="true"
-                className="glass-subtle tabular pointer-events-none absolute bottom-3 left-3 z-10 rounded-full px-3 py-1 text-xs font-medium text-foreground"
-              >
+              <div aria-hidden="true" className="glass-subtle tabular pointer-events-none absolute bottom-3 left-3 z-10 rounded-full px-3 py-1 text-xs font-medium text-foreground">
                 {safeIndex + 1} / {safeImages.length}
               </div>
             </>
@@ -234,11 +258,7 @@ export function PdpGallery({
         </div>
 
         {hasMultiple && (
-          <div
-            role="group"
-            aria-label="Gallery slide indicators"
-            className="flex flex-wrap items-center justify-center gap-0.5 lg:hidden"
-          >
+          <div role="group" aria-label="Gallery slide indicators" className="flex flex-wrap items-center justify-center gap-0.5 lg:hidden">
             {safeImages.map((img, idx) => {
               const selected = idx === safeIndex;
               return (
@@ -250,13 +270,7 @@ export function PdpGallery({
                   aria-pressed={selected}
                   className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "h-2 rounded-full transition-[width,background-color] duration-[var(--dur-fast)]",
-                      selected ? "w-6 bg-foreground" : "w-2 bg-border-strong/70"
-                    )}
-                  />
+                  <span aria-hidden="true" className={cn("h-2 rounded-full transition-[width,background-color] duration-[var(--dur-fast)]", selected ? "w-6 bg-foreground" : "w-2 bg-border-strong/70")} />
                 </button>
               );
             })}
@@ -268,44 +282,26 @@ export function PdpGallery({
         open={lightboxOpen}
         onOpenChange={handleLightboxChange}
         title={productName}
-        description={
-          hasMultiple ? `Photo ${safeIndex + 1} of ${safeImages.length}` : "High-resolution view"
-        }
+        description={hasMultiple ? `Photo ${safeIndex + 1} of ${safeImages.length}` : "High-resolution view"}
         className="w-[min(calc(100vw-2rem),56rem)]"
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               {hasMultiple && (
                 <>
-                  <IconButton
-                    label="Previous photo"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => selectSlide(safeIndex - 1)}
-                  >
+                  <IconButton label="Previous photo" variant="outline" size="sm" onClick={() => selectSlide(safeIndex - 1)}>
                     <ChevronLeft size={18} aria-hidden="true" />
                   </IconButton>
                   <span className="tabular min-w-[3.5rem] text-center text-xs font-medium text-muted-foreground">
                     {safeIndex + 1} / {safeImages.length}
                   </span>
-                  <IconButton
-                    label="Next photo"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => selectSlide(safeIndex + 1)}
-                  >
+                  <IconButton label="Next photo" variant="outline" size="sm" onClick={() => selectSlide(safeIndex + 1)}>
                     <ChevronRight size={18} aria-hidden="true" />
                   </IconButton>
                 </>
               )}
             </div>
-            <IconButton
-              label={isZoomed ? "Reset zoom" : "Zoom in image"}
-              variant="outline"
-              size="sm"
-              aria-pressed={isZoomed}
-              onClick={() => setIsZoomed((z) => !z)}
-            >
+            <IconButton label={isZoomed ? "Reset zoom" : "Zoom in image"} variant="outline" size="sm" aria-pressed={isZoomed} onClick={() => setIsZoomed((z) => !z)}>
               {isZoomed ? <ZoomOut size={18} aria-hidden="true" /> : <ZoomIn size={18} aria-hidden="true" />}
             </IconButton>
           </div>
@@ -318,20 +314,14 @@ export function PdpGallery({
               onClick={() => setIsZoomed((z) => !z)}
               aria-label={isZoomed ? "Zoom out image" : "Zoom in image"}
               aria-pressed={isZoomed}
-              className={cn(
-                "relative h-full w-full rounded-none border-0 bg-muted p-0",
-                isZoomed ? "cursor-zoom-out" : "cursor-zoom-in"
-              )}
+              className={cn("relative h-full w-full rounded-none border-0 bg-muted p-0", isZoomed ? "cursor-zoom-out" : "cursor-zoom-in")}
             >
               <Image
                 src={activeImage.src}
                 alt={activeImage.alt || productName}
                 fill
                 sizes="90vw"
-                className={cn(
-                  "object-contain transition-transform duration-[var(--dur-slow)] ease-[var(--ease-spring)] motion-reduce:transition-none",
-                  isZoomed ? "scale-150" : "scale-100"
-                )}
+                className={cn("object-contain transition-transform duration-[var(--dur-slow)] ease-[var(--ease-spring)] motion-reduce:transition-none", isZoomed ? "scale-150" : "scale-100")}
               />
             </button>
           </div>
