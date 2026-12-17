@@ -34,7 +34,7 @@ export function ShopFilters({
   const router = useRouter();
   const searchParams = useSearchParams();
   const liveDensity =
-    searchParams.get("density") === "compact" ? "compact" : active.density;
+    searchParams.get("density") === "compact" ? "compact" : "cozy";
 
   const updateFilter = useCallback(
     (patch: Partial<ShopQueryState>) => {

@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET as getProductsRoute } from "@/app/api/products/route";
+import { prisma } from "@/db/prisma";
+import * as catalogData from "@/features/catalog/data";
 import {
   DEFAULT_SHOP_STATE,
+  MAX_PG_INT4,
+  MAX_SHOP_PAGE,
   applyShopStatePatch,
   buildShopUrl,
   countActiveFilters,
@@ -9,6 +15,10 @@ import {
   parseShopParams,
   toCatalogFilter
 } from "@/lib/ui/shop-url";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("parseShopParams", () => {
   it("returns default state for empty params", () => {
@@ -183,5 +193,51 @@ describe("price, count, and catalog filter helpers", () => {
       sort: "newest",
       inStock: true
     });
+  });
+
+  it("clamps oversized prices and pages to safe 32-bit PostgreSQL INT4 bounds and ignores whitespace prices in /api/products", async () => {
+    expect(parseShopParams({ page: "999999999999" }).page).toBe(MAX_SHOP_PAGE);
+    expect(MAX_SHOP_PAGE * 100).toBeLessThanOrEqual(MAX_PG_INT4);
+
+    expect(parsePriceFilter("999999999-9999999999")).toEqual({
+      minPrice: MAX_PG_INT4,
+      maxPrice: MAX_PG_INT4
+    });
+
+    const spy = vi
+      .spyOn(catalogData, "getFilteredProducts")
+      .mockResolvedValue({ products: [], total: 0 });
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/products?minPrice=%20%20%20&maxPrice=999999999999&page=999999999999&per_page=50"
+    );
+    const res = await getProductsRoute(req);
+    expect(res.status).toBe(200);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [calledFilter, calledPagination] = spy.mock.calls[0];
+    expect(calledFilter.minPrice).toBeUndefined();
+    expect(calledFilter.maxPrice).toBe(MAX_PG_INT4);
+    expect(calledPagination?.page).toBeLessThanOrEqual(Math.floor(MAX_PG_INT4 / 50));
+    expect(((calledPagination?.page ?? 1) - 1) * (calledPagination?.perPage ?? 50)).toBeLessThanOrEqual(
+      MAX_PG_INT4
+    );
+
+    spy.mockRestore();
+    const findManySpy = vi.spyOn(prisma.product, "findMany");
+    const dbRes = await catalogData.getFilteredProducts(
+      { minPrice: 99_999_999_999, maxPrice: 99_999_999_999 },
+      { page: 999_999_999, perPage: 50 }
+    );
+    expect(dbRes).toEqual({ products: [], total: 0 });
+    expect(findManySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          basePrice: { gte: MAX_PG_INT4, lte: MAX_PG_INT4 }
+        }),
+        skip: (Math.floor(MAX_PG_INT4 / 50) - 1) * 50,
+        take: 50
+      })
+    );
   });
 });

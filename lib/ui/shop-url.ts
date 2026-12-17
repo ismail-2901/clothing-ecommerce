@@ -29,6 +29,8 @@ export const DEFAULT_SHOP_STATE: ShopQueryState = {
 
 export const SHOP_PAGE_SIZE = 12;
 export const MAX_SSR_PAGES = 5;
+export const MAX_PG_INT4 = 2_147_483_647;
+export const MAX_SHOP_PAGE = Math.floor(MAX_PG_INT4 / 100);
 
 export const PRICE_PRESETS = [
   { value: "", label: "Any price" },
@@ -71,7 +73,7 @@ function clampPage(raw: string): number {
   if (!raw) return 1;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed < 1) return 1;
-  return Math.floor(parsed);
+  return Math.min(MAX_SHOP_PAGE, Math.floor(parsed));
 }
 
 function normalizeSort(raw: string): ShopSort {
@@ -140,7 +142,7 @@ function normalizePartialState(input: Partial<ShopQueryState>): ShopQueryState {
     density: input.density === "compact" ? "compact" : "cozy",
     page:
       typeof input.page === "number" && Number.isFinite(input.page) && input.page >= 1
-        ? Math.floor(input.page)
+        ? Math.min(MAX_SHOP_PAGE, Math.floor(input.page))
         : 1
   };
 }
@@ -195,15 +197,20 @@ export function buildShopUrl(
   return `${basePath}${qs ? `?${qs}` : ""}`;
 }
 
+function clampPgInt4(value: number): number {
+  if (!Number.isFinite(value)) return MAX_PG_INT4;
+  return Math.min(MAX_PG_INT4, Math.max(0, Math.floor(value)));
+}
+
 export function parsePriceFilter(price: string): { minPrice?: number; maxPrice?: number } {
   const normalized = normalizePrice(price);
   if (!normalized) return {};
   const [minStr, maxStr] = normalized.split("-");
-  const minPrice = minStr ? Number(minStr) * 100 : undefined;
-  const maxPrice = maxStr ? Number(maxStr) * 100 : undefined;
+  const rawMin = minStr ? Number(minStr) * 100 : undefined;
+  const rawMax = maxStr ? Number(maxStr) * 100 : undefined;
   return {
-    minPrice: minPrice !== undefined && Number.isFinite(minPrice) ? minPrice : undefined,
-    maxPrice: maxPrice !== undefined && Number.isFinite(maxPrice) ? maxPrice : undefined
+    minPrice: rawMin !== undefined ? clampPgInt4(rawMin) : undefined,
+    maxPrice: rawMax !== undefined ? clampPgInt4(rawMax) : undefined
   };
 }
 

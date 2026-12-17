@@ -34,6 +34,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     <div className="container-shell min-w-0 space-y-6 py-6 sm:py-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Search" }]} />
       <SearchExperience
+        key={`${q}|${loadedPage}`}
         initialQuery={q}
         initialProducts={products}
         initialTotal={total}

@@ -255,4 +255,66 @@ test.describe("Shop Catalog, URL Filters, Density & Search", () => {
       expect(overflow1024).toBe(false);
     }
   });
+
+  test("switching back to Cozy from ?density=compact persists across chip removal and sidebar filter navigation", async ({
+    page,
+    viewport
+  }) => {
+    test.skip(!viewport || viewport.width < 1024, "Desktop sidebar + chip reset test runs at >= 1024px");
+
+    await page.goto("/shop?category=women&density=compact");
+    const grid = page.locator("[data-testid='shop-product-grid']");
+    await expect(grid).toHaveAttribute("data-density", "compact");
+
+    // Reset back to Cozy (removes ?density via replaceState)
+    const cozyRadio = page.getByRole("radio", { name: "Cozy" });
+    await cozyRadio.click();
+    await expect(cozyRadio).toHaveAttribute("aria-checked", "true");
+    await expect(grid).toHaveAttribute("data-density", "cozy");
+    await expect(page).not.toHaveURL(/density=compact/);
+
+    // Toggle a sidebar filter (Size: M) — must stay Cozy, not revert to density=compact
+    const sidebar = page.getByRole("complementary", { name: /product filters/i });
+    await sidebar.getByRole("button", { name: "M", exact: true }).click();
+    await expect(page).toHaveURL(/size=M/);
+    await expect(page).not.toHaveURL(/density=compact/);
+    await expect(grid).toHaveAttribute("data-density", "cozy");
+
+    // Remove category chip — must still stay Cozy
+    const chipBar = page.getByRole("region", { name: /active filters/i });
+    await chipBar.getByRole("button", { name: /remove category/i }).click();
+    await expect(page).not.toHaveURL(/category=women/);
+    await expect(page).toHaveURL(/size=M/);
+    await expect(page).not.toHaveURL(/density=compact/);
+    await expect(grid).toHaveAttribute("data-density", "cozy");
+  });
+
+  test("navigating to /search?q=... via CommandPalette updates already-mounted SearchExperience", async ({
+    page
+  }) => {
+    await page.goto("/search?q=linen");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("linen");
+
+    const searchTrigger = page
+      .locator("header")
+      .getByRole("button", { name: /open search/i })
+      .filter({ visible: true })
+      .first();
+    await expect(searchTrigger).toBeVisible();
+    await expect(async () => {
+      await searchTrigger.click();
+      await expect(page.getByRole("dialog", { name: /search elaris/i })).toBeVisible({
+        timeout: 1500
+      });
+    }).toPass({ timeout: 10_000 });
+
+    const dialog = page.getByRole("dialog", { name: /search elaris/i });
+    const paletteInput = dialog.getByRole("combobox");
+    await paletteInput.fill("dress");
+    await paletteInput.press("Enter");
+
+    await expect(page).toHaveURL(/\/search\?q=dress/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("dress");
+    await expect(page.getByRole("searchbox", { name: /search products/i })).toHaveValue("dress");
+  });
 });

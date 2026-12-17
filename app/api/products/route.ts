@@ -1,13 +1,15 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { getFilteredProducts, type CatalogFilter } from "@/features/catalog/data";
-import { parsePriceFilter } from "@/lib/ui/shop-url";
+import { MAX_PG_INT4, parsePriceFilter } from "@/lib/ui/shop-url";
 import { rateLimiter } from "@/lib/rate-limit/rate-limit";
 import { getClientIp } from "@/lib/auth/otp";
 
 function parseOptionalPrice(raw: string | null): number | undefined {
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : undefined;
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return Math.min(MAX_PG_INT4, Math.floor(parsed));
 }
 
 function parseOptionalSort(raw: string | null): CatalogFilter["sort"] {
@@ -42,8 +44,9 @@ export async function GET(request: NextRequest) {
   const minPrice = parseOptionalPrice(searchParams.get("minPrice")) ?? parsedRange.minPrice;
   const maxPrice = parseOptionalPrice(searchParams.get("maxPrice")) ?? parsedRange.maxPrice;
 
-  const page     = Math.max(1, parseInt(searchParams.get("page")     ?? "1",  10) || 1);
   const perPage  = Math.min(50, Math.max(1, parseInt(searchParams.get("per_page") ?? "20", 10) || 20));
+  const maxPage  = Math.floor(MAX_PG_INT4 / perPage);
+  const page     = Math.min(maxPage, Math.max(1, parseInt(searchParams.get("page") ?? "1", 10) || 1));
 
   // Priority-3: SQL pagination -- DB sends only the requested page of rows
   const { products, total } = await getFilteredProducts(

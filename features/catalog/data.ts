@@ -168,6 +168,13 @@ function mapDbProductToCatalogProduct(p: DbProduct): CatalogProduct {
   };
 }
 
+const MAX_PG_INT4 = 2_147_483_647;
+
+function clampPgInt4(value: number): number {
+  if (!Number.isFinite(value)) return MAX_PG_INT4;
+  return Math.min(MAX_PG_INT4, Math.max(0, Math.floor(value)));
+}
+
 /**
  * Build the shared Prisma where clause from a CatalogFilter.
  * Pure function used for both findMany and count queries.
@@ -199,9 +206,11 @@ function buildWhereClause(filter: CatalogFilter): Record<string, unknown> {
   }
 
   if (filter.minPrice !== undefined || filter.maxPrice !== undefined) {
+    const gte = filter.minPrice !== undefined ? clampPgInt4(filter.minPrice) : undefined;
+    const lte = filter.maxPrice !== undefined ? clampPgInt4(filter.maxPrice) : undefined;
     where.basePrice = {
-      ...(filter.minPrice !== undefined && { gte: filter.minPrice }),
-      ...(filter.maxPrice !== undefined && { lte: filter.maxPrice })
+      ...(gte !== undefined && { gte }),
+      ...(lte !== undefined && { lte })
     };
   }
 
@@ -250,11 +259,17 @@ export async function getFilteredProducts(
   filter: CatalogFilter,
   pagination?: { page?: number; perPage?: number }
 ): Promise<PaginatedCatalogResult> {
-  const page = Math.max(1, pagination?.page ?? 1);
   const requestedLimit = pagination?.perPage;
-  const perPage = requestedLimit !== undefined
-    ? Math.min(100, Math.max(1, requestedLimit))
-    : 50;
+  const perPage =
+    requestedLimit !== undefined && Number.isFinite(requestedLimit)
+      ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
+      : 50;
+  const maxPage = Math.floor(MAX_PG_INT4 / perPage);
+  const requestedPage = pagination?.page;
+  const page =
+    requestedPage !== undefined && Number.isFinite(requestedPage)
+      ? Math.min(maxPage, Math.max(1, Math.floor(requestedPage)))
+      : 1;
 
   const cacheKey = `catalog:v2:filtered:${JSON.stringify({ filter, page, perPage })}`;
   const cached = await cacheGet<PaginatedCatalogResult>(cacheKey);

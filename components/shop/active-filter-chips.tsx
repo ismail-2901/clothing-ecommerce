@@ -30,7 +30,7 @@ export function ActiveFilterChips({ state, categories }: ActiveFilterChipsProps)
   const router = useRouter();
   const searchParams = useSearchParams();
   const liveDensity =
-    searchParams.get("density") === "compact" ? "compact" : state.density;
+    searchParams.get("density") === "compact" ? "compact" : "cozy";
   const activeCount = countActiveFilters(state);
 
   if (activeCount === 0) {
