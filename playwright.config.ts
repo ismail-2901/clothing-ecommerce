@@ -11,8 +11,7 @@ export default defineConfig({
     trace: "on-first-retry"
   },
   webServer: {
-    command:
-      "node -e \"const fs=require('fs');if(fs.existsSync('.next/static'))fs.cpSync('.next/static','.next/standalone/.next/static',{recursive:true});if(fs.existsSync('public'))fs.cpSync('public','.next/standalone/public',{recursive:true});process.env.PORT='3001';process.env.ENABLE_STYLEGUIDE='1';require('dotenv').config();require('./.next/standalone/server.js');\"",
+    command: "node scripts/e2e-server.cjs",
     url: "http://127.0.0.1:3001",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
