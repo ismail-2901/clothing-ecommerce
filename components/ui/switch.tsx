@@ -70,7 +70,7 @@ export function Switch({
               "transition-transform duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
               checked
                 ? "translate-x-5 bg-accent-foreground"
-                : "translate-x-0 bg-surface"
+                : "translate-x-0 bg-surface border border-muted-foreground/50"
             )}
           />
         </span>

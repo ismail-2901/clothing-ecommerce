@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ToastProvider } from "@/components/ui/toast";
 
 export const dynamic = "force-dynamic";
 
@@ -21,5 +22,9 @@ export default function DevLayout({
     notFound();
   }
 
-  return <div className="min-h-screen bg-background text-foreground">{children}</div>;
+  return (
+    <ToastProvider>
+      <div className="min-h-screen bg-background text-foreground">{children}</div>
+    </ToastProvider>
+  );
 }

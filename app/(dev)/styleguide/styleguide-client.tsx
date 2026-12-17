@@ -15,6 +15,7 @@ import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Chip } from "@/components/ui/chip";
+import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -25,19 +26,24 @@ import { Radio } from "@/components/ui/radio";
 import { Rating } from "@/components/ui/rating";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useToast } from "@/components/ui/toast";
 
 export function StyleguideClient() {
+  const { toast } = useToast();
   const [selectedSizes, setSelectedSizes] = useState<string[]>(["M"]);
   const [density, setDensity] = useState<"cozy" | "compact">("cozy");
   const [qty, setQty] = useState(2);
   const [smsUpdates, setSmsUpdates] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("inside-dhaka");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const toggleSize = (size: string) => {
     setSelectedSizes((prev) =>
@@ -95,7 +101,7 @@ export function StyleguideClient() {
 
             <div className="relative overflow-hidden rounded-lg border border-border bg-muted p-6">
               <div className="grid gap-3">
-                <div className="glass rounded-md p-4">
+                <div data-testid="glass-sample" className="glass rounded-md p-4">
                   <p className="text-sm font-semibold text-foreground">Standard .glass</p>
                   <p className="text-xs text-muted-foreground">
                     Header, floating bottom bar, sticky filter chrome.
@@ -375,6 +381,97 @@ export function StyleguideClient() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Overlays & Feedback */}
+        <section className="space-y-6">
+          <h2 className="font-display text-3xl text-foreground">Overlays &amp; Feedback</h2>
+          <div className="rounded-lg border border-border bg-surface p-6 flex flex-wrap items-center gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setDialogOpen(true)}
+              data-testid="touch-target"
+            >
+              Open dialog
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setSheetOpen(true)}
+              data-testid="touch-target"
+            >
+              Open sheet
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() =>
+                toast({
+                  title: "Added to bag",
+                  description: "Ivory Linen Shirt · Size M",
+                  tone: "success"
+                })
+              }
+              data-testid="touch-target"
+            >
+              Show toast
+            </Button>
+          </div>
+
+          <Dialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            title="Confirm size"
+            description="Based on your usual fit, Medium offers a relaxed shoulder drape."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button variant="primary" onClick={() => setDialogOpen(false)}>
+                  Confirm Medium
+                </Button>
+              </>
+            }
+          >
+            <p className="text-muted-foreground">
+              Free 7-day size exchanges are included with every order across Bangladesh.
+            </p>
+          </Dialog>
+
+          <Sheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            title="Filters"
+            description="Refine pieces by size, availability, and collection."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setSheetOpen(false)}>
+                  Reset
+                </Button>
+                <Button variant="primary" onClick={() => setSheetOpen(false)}>
+                  Show 24 pieces
+                </Button>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {["XS", "S", "M", "L", "XL"].map((size) => (
+                  <Chip
+                    key={size}
+                    selected={selectedSizes.includes(size)}
+                    onClick={() => toggleSize(size)}
+                  >
+                    {size}
+                  </Chip>
+                ))}
+              </div>
+              <Switch
+                label="In stock only"
+                checked={smsUpdates}
+                onCheckedChange={setSmsUpdates}
+              />
+            </div>
+          </Sheet>
         </section>
 
         {/* InsetList & EmptyState */}

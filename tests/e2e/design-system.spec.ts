@@ -85,4 +85,59 @@ test.describe("styleguide", () => {
     await page.keyboard.press("Space");
     await expect(sw).toHaveAttribute("aria-checked", "true");
   });
+
+  test("dialog traps focus, closes on Esc and backdrop, restores focus, locks scroll", async ({
+    page
+  }) => {
+    const trigger = page.getByRole("button", { name: "Open dialog" });
+    await trigger.click();
+    const dlg = page.getByRole("dialog", { name: "Confirm size" });
+    await expect(dlg).toBeVisible();
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).overflow)
+    ).toBe("hidden");
+    await page.keyboard.press("Escape");
+    await expect(dlg).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(dlg).toBeVisible();
+    await page.mouse.click(5, 5); // backdrop
+    await expect(dlg).toBeHidden();
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).overflow)
+    ).not.toBe("hidden");
+  });
+
+  test("sheet uses bottom placement on small screens and right on wide", async ({
+    page,
+    viewport
+  }) => {
+    await page.getByRole("button", { name: "Open sheet" }).click();
+    const panel = page.getByRole("dialog", { name: "Filters" });
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute(
+      "data-side",
+      viewport!.width < 768 ? "bottom" : "right"
+    );
+  });
+
+  test("toast announces and auto-dismisses", async ({ page }) => {
+    await page.getByRole("button", { name: "Show toast" }).click();
+    const toast = page.getByRole("status").filter({ hasText: "Added to bag" });
+    await expect(toast).toBeVisible();
+    await expect(toast).toBeHidden({ timeout: 6000 });
+  });
+
+  test("glass falls back to opaque under more contrast", async ({ page }) => {
+    await page.emulateMedia({ contrast: "more" });
+    await page.reload();
+    const { backdropFilter, backgroundColor } = await page
+      .locator("[data-testid=glass-sample]")
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { backdropFilter: s.backdropFilter, backgroundColor: s.backgroundColor };
+      });
+    expect(backdropFilter === "none" || backdropFilter === "").toBe(true);
+    expect(backgroundColor).toBe("rgb(255, 253, 249)");
+  });
 });
