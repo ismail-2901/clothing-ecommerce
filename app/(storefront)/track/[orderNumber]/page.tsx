@@ -26,6 +26,14 @@ export const dynamic = "force-dynamic";
 
 const GUEST_ORDER_TOKEN_COOKIE = "guest_order_token";
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 type TrackOrderPageProps = {
   params: Promise<{ orderNumber: string }>;
 };
@@ -34,7 +42,7 @@ export async function generateMetadata({
   params
 }: TrackOrderPageProps): Promise<Metadata> {
   const { orderNumber } = await params;
-  const decoded = decodeURIComponent(orderNumber).trim();
+  const decoded = safeDecodeURIComponent(orderNumber).trim();
   return {
     title: `Order ${decoded} – Track Order – Elaris`,
     description: `Live fulfillment status for Elaris order ${decoded}.`,
@@ -44,7 +52,7 @@ export async function generateMetadata({
 
 export default async function TrackOrderPage({ params }: TrackOrderPageProps) {
   const { orderNumber: rawParam } = await params;
-  const lookup = decodeURIComponent(rawParam).trim();
+  const lookup = safeDecodeURIComponent(rawParam).trim();
 
   const order = await prisma.order.findFirst({
     where: { OR: [{ orderNumber: lookup }, { id: lookup }] },
@@ -121,7 +129,7 @@ export default async function TrackOrderPage({ params }: TrackOrderPageProps) {
   const placedAt = formatOrderTimestamp(order.createdAt.toISOString());
   const historyEntries = order.history.map((h) => ({
     status: h.newStatus,
-    note: h.note,
+    note: isAuthorized ? h.note : null,
     createdAt: h.createdAt.toISOString()
   }));
 

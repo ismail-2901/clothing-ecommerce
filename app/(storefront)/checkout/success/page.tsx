@@ -87,62 +87,31 @@ function CheckoutSuccessGate() {
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const searchParams = useSearchParams();
   const queryOrderId = searchParams.get("orderId")?.trim() || "";
-  const queryName = searchParams.get("name")?.trim() || "";
-  const queryTotalRaw = Number(searchParams.get("total"));
-  const queryTotal = Number.isFinite(queryTotalRaw) && queryTotalRaw > 0 ? queryTotalRaw : 0;
 
   if (!mounted) return <SuccessPageSkeleton />;
 
-  return (
-    <CheckoutSuccessBody
-      key={queryOrderId || "latest"}
-      queryOrderId={queryOrderId}
-      queryName={queryName}
-      queryTotal={queryTotal}
-    />
-  );
+  return <CheckoutSuccessBody key={queryOrderId || "latest"} queryOrderId={queryOrderId} />;
 }
 
-function CheckoutSuccessBody({
-  queryOrderId,
-  queryName,
-  queryTotal
-}: {
-  queryOrderId: string;
-  queryName: string;
-  queryTotal: number;
-}) {
+function CheckoutSuccessBody({ queryOrderId }: { queryOrderId: string }) {
   const { clearCart } = useCart();
   const clearedRef = useRef(false);
 
-  const [order, setOrder] = useState<CheckoutOrderSnapshot | null>(() => {
+  const [state, setState] = useState<{
+    order: CheckoutOrderSnapshot | null;
+    verifying: boolean;
+  }>(() => {
     const snap = readLastOrderSnapshot(queryOrderId || undefined);
-    if (snap) return snap;
-    if (!queryOrderId) return null;
-    return {
-      orderNumber: queryOrderId,
-      status: "PENDING",
-      customerName: queryName || "Customer",
-      email: "",
-      phone: "",
-      address: "",
-      city: "Dhaka",
-      paymentMethod: "COD",
-      subtotal: queryTotal,
-      discountTotal: 0,
-      shippingFee: 0,
-      total: queryTotal,
-      createdAt: new Date().toISOString(),
-      items: []
-    };
+    if (snap) return { order: snap, verifying: false };
+    return { order: null, verifying: Boolean(queryOrderId) };
   });
 
   useEffect(() => {
-    if (!clearedRef.current && queryOrderId) {
+    if (!clearedRef.current && state.order) {
       clearedRef.current = true;
       void clearCart();
     }
-  }, [clearCart, queryOrderId]);
+  }, [clearCart, state.order]);
 
   useEffect(() => {
     if (!queryOrderId) return;
@@ -151,45 +120,61 @@ function CheckoutSuccessBody({
     fetch(`/api/orders/${encodeURIComponent(queryOrderId)}`)
       .then((res) => (res.ok ? (res.json() as Promise<ApiOrderPayload>) : null))
       .then((data) => {
-        if (cancelled || !data?.order) return;
+        if (cancelled) return;
+        if (!data?.order) {
+          setState((prev) => ({ order: prev.order, verifying: false }));
+          return;
+        }
         const o = data.order;
         const addr = o.deliveryAddress ?? {};
-        setOrder({
-          orderNumber: o.orderNumber,
-          status: o.status || "PENDING",
-          customerName: o.customerName || queryName || "Customer",
-          email: o.customerEmail || "",
-          phone: o.customerPhone || "",
-          address: [addr.line1, addr.line2].filter(Boolean).join(", "),
-          city: addr.city || "Dhaka",
-          area: addr.area || undefined,
-          postalCode: addr.postalCode || undefined,
-          paymentMethod: o.paymentProvider || "COD",
-          subtotal: o.subtotal,
-          discountTotal: o.discountTotal ?? 0,
-          shippingFee: o.shippingTotal,
-          total: o.grandTotal,
-          createdAt: o.createdAt,
-          items: (o.items ?? []).map((item) => ({
-            id: item.id,
-            name: item.name,
-            sku: item.sku,
-            color: item.color,
-            size: item.size,
-            price: item.unitPrice,
-            quantity: item.quantity,
-            lineTotal: item.lineTotal,
-            image: item.image
-          }))
+        setState({
+          verifying: false,
+          order: {
+            orderNumber: o.orderNumber,
+            status: o.status || "PENDING",
+            customerName: o.customerName || "Customer",
+            email: o.customerEmail || "",
+            phone: o.customerPhone || "",
+            address: [addr.line1, addr.line2].filter(Boolean).join(", "),
+            city: addr.city || "Dhaka",
+            area: addr.area || undefined,
+            postalCode: addr.postalCode || undefined,
+            paymentMethod: o.paymentProvider || "COD",
+            subtotal: o.subtotal,
+            discountTotal: o.discountTotal ?? 0,
+            shippingFee: o.shippingTotal,
+            total: o.grandTotal,
+            createdAt: o.createdAt,
+            items: (o.items ?? []).map((item) => ({
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+              color: item.color,
+              size: item.size,
+              price: item.unitPrice,
+              quantity: item.quantity,
+              lineTotal: item.lineTotal,
+              image: item.image
+            }))
+          }
         });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) {
+          setState((prev) => ({ order: prev.order, verifying: false }));
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [queryOrderId, queryName]);
+  }, [queryOrderId]);
 
+  if (state.verifying) {
+    return <SuccessPageSkeleton />;
+  }
+
+  const order = state.order;
   if (!order) {
     return (
       <div className="container-shell py-12">

@@ -8,7 +8,8 @@ import { useCart } from "@/components/cart/cart-provider";
 import {
   CheckoutEmptyView,
   CheckoutHeader,
-  CheckoutLoadingView
+  CheckoutLoadingView,
+  CheckoutRedirectingView
 } from "@/components/checkout/checkout-accordion-card";
 import { CheckoutAddressStep } from "@/components/checkout/checkout-address-step";
 import { CheckoutContactStep } from "@/components/checkout/checkout-contact-step";
@@ -44,13 +45,25 @@ const emptySubscribe = () => () => {};
 export function CheckoutShell() {
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { items } = useCart();
+  const [orderSubmitted, setOrderSubmitted] = useState(false);
 
   if (!mounted) return <CheckoutLoadingView />;
-  if (items.length === 0) return <CheckoutEmptyView />;
-  return <CheckoutShellContent />;
+  if (items.length === 0 && !orderSubmitted) return <CheckoutEmptyView />;
+  return (
+    <CheckoutShellContent
+      orderSubmitted={orderSubmitted}
+      onOrderSubmitted={() => setOrderSubmitted(true)}
+    />
+  );
 }
 
-function CheckoutShellContent() {
+function CheckoutShellContent({
+  orderSubmitted,
+  onOrderSubmitted
+}: {
+  orderSubmitted: boolean;
+  onOrderSubmitted: () => void;
+}) {
   const router = useRouter();
   const { items, summary, clearCart } = useCart();
   const [formData, setFormData] = useState<CheckoutFormData>(loadCheckoutFormData);
@@ -125,6 +138,7 @@ function CheckoutShellContent() {
         setLoading(false);
         return;
       }
+      onOrderSubmitted();
       if (outcome.paymentUrl) {
         window.location.assign(outcome.paymentUrl);
         return;
@@ -138,6 +152,10 @@ function CheckoutShellContent() {
       setLoading(false);
     }
   };
+
+  if (orderSubmitted) {
+    return <CheckoutRedirectingView />;
+  }
 
   return (
     <div className="space-y-8">

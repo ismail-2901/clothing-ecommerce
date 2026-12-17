@@ -9,21 +9,40 @@ async function discoverInStockProduct(page: Page, preferUnderThreshold = false):
   expect(res.ok()).toBe(true);
   const { products = [] } = (await res.json()) as { products?: ApiProduct[] };
 
-  let best: { product: ApiProduct; variant: ApiVariant; score: number } | null = null;
-  for (const product of products) {
-    const variant = product.variants.find((v) => v.stock > 0);
-    if (!variant) continue;
-    let score = Math.min(variant.stock, 50);
-    if (preferUnderThreshold && variant.price < 300_000) score += 100;
-    if (!best || score > best.score) best = { product, variant, score };
+  const candidates = products
+    .map((product) => ({ product, variant: product.variants[0] }))
+    .filter((entry): entry is { product: ApiProduct; variant: ApiVariant } => Boolean(entry.variant && entry.variant.stock > 0))
+    .sort((a, b) => {
+      const aPref = preferUnderThreshold && a.variant.price < 300_000 ? 1 : 0;
+      const bPref = preferUnderThreshold && b.variant.price < 300_000 ? 1 : 0;
+      if (aPref !== bPref) return bPref - aPref;
+      return b.variant.stock - a.variant.stock;
+    });
+
+  for (const candidate of candidates) {
+    const probe = await page.request.post("/api/cart", {
+      data: { variantId: candidate.variant.id, quantity: 1 }
+    });
+    if (probe.ok()) {
+      await page.request.post("/api/cart/clear");
+      return candidate;
+    }
   }
-  expect(best, "Catalog must contain at least one in-stock product").not.toBeNull();
-  return { product: best!.product, variant: best!.variant };
+
+  throw new Error("Catalog must contain at least one purchasable in-stock default variant");
 }
 
-async function addProductToBag(page: Page, slug: string, vpWidth: number) {
+async function addProductToBag(page: Page, slug: string, variant: ApiVariant, vpWidth: number) {
   await page.goto(`/products/${slug}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const colorBtn = page.getByRole("button", { name: `Select color ${variant.color}`, exact: true });
+  if ((await colorBtn.count()) > 0 && (await colorBtn.getAttribute("aria-pressed")) !== "true") {
+    await colorBtn.click();
+  }
+  const sizeBtn = page.getByRole("button", { name: `Size ${variant.size}`, exact: true });
+  if ((await sizeBtn.count()) > 0 && (await sizeBtn.getAttribute("aria-pressed")) !== "true") {
+    await sizeBtn.click();
+  }
   const cartPost = page.waitForResponse(
     (r) => r.url().includes("/api/cart") && r.request().method() === "POST"
   );
@@ -69,11 +88,12 @@ async function expectNoCriticalAxe(page: Page, selector: string) {
 test.describe("Checkout, Success & Order Tracking", () => {
   test("full guest checkout flow -> confirmation with copy toast -> live order tracking", async ({
     page,
-    viewport
+    viewport,
+    browser
   }) => {
     const vpWidth = viewport?.width ?? 1440;
-    const { product } = await discoverInStockProduct(page);
-    await addProductToBag(page, product.slug, vpWidth);
+    const { product, variant } = await discoverInStockProduct(page);
+    await addProductToBag(page, product.slug, variant, vpWidth);
 
     await page.goto("/checkout");
     await expect(page.getByRole("heading", { level: 1, name: /checkout/i })).toBeVisible();
@@ -115,15 +135,25 @@ test.describe("Checkout, Success & Order Tracking", () => {
     await expect(page.getByRole("list", { name: /order fulfillment timeline/i })).toBeVisible();
     await expect(page.getByTestId("print-receipt-btn")).toBeVisible();
     await expectNoCriticalAxe(page, "main");
+
+    // Public (unauthenticated) tracking must not expose raw OrderStatusHistory.note or PII
+    const publicCtx = await browser.newContext();
+    const publicPage = await publicCtx.newPage();
+    await publicPage.goto(`/track/${encodeURIComponent(orderNumber)}`);
+    await expect(publicPage.getByTestId("tracked-order-number")).toHaveText(orderNumber);
+    await expect(publicPage.locator("main")).not.toContainText("Order placed");
+    await expect(publicPage.locator("main")).not.toContainText("Rahim Uddin");
+    await expect(publicPage.locator("main")).not.toContainText("House 42");
+    await publicCtx.close();
   });
 
-  test("double-submit protection: rapid clicks on Place Order fire at most one POST /api/orders with Idempotency-Key", async ({
+  test("double-submit protection: rapid clicks fire one POST with Idempotency-Key and never flash empty bag", async ({
     page,
     viewport
   }) => {
     const vpWidth = viewport?.width ?? 1440;
     const { product, variant } = await discoverInStockProduct(page);
-    await addProductToBag(page, product.slug, vpWidth);
+    await addProductToBag(page, product.slug, variant, vpWidth);
 
     await page.goto("/checkout");
     await fillCheckoutSteps(page, `double-${Date.now()}@example.com`);
@@ -134,8 +164,7 @@ test.describe("Checkout, Success & Order Tracking", () => {
         await route.continue();
         return;
       }
-      const key = route.request().headers()["idempotency-key"] ?? "";
-      idempotencyKeys.push(key);
+      idempotencyKeys.push(route.request().headers()["idempotency-key"] ?? "");
       await new Promise((r) => setTimeout(r, 350));
       await route.fulfill({
         status: 201,
@@ -150,31 +179,86 @@ test.describe("Checkout, Success & Order Tracking", () => {
         })
       });
     });
+    let releaseClear!: () => void;
+    const clearGate = new Promise<void>((resolve) => {
+      releaseClear = resolve;
+    });
+    await page.route("**/api/cart/clear", async (route) => {
+      await clearGate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
 
     const placeBtn = page.getByTestId("place-order-button");
     await expect(placeBtn).toBeEnabled();
     await placeBtn.dblclick();
     await expect(placeBtn).toBeDisabled();
+    await expect(page.getByTestId("checkout-redirecting")).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/your shopping bag is empty/i);
+    releaseClear();
 
     await page.waitForURL(/\/checkout\/success\?orderId=ATC-DOUBLE-0001/, { timeout: 10_000 });
     expect(idempotencyKeys).toHaveLength(1);
     expect(idempotencyKeys[0]).toMatch(/^chk_/);
+    await page.unroute("**/api/cart/clear");
     await page.unroute("**/api/orders");
   });
 
-  test("validates BD phone, cascades Division -> District shipping rate, zero overflow, and axe clean", async ({
+  test("rejects spoofed /checkout/success without wiping cart and handles malformed /track params", async ({
+    page,
+    viewport
+  }) => {
+    const vpWidth = viewport?.width ?? 1440;
+    const { product, variant } = await discoverInStockProduct(page);
+    await addProductToBag(page, product.slug, variant, vpWidth);
+
+    await page.goto("/checkout/success?orderId=FAKE-SPOOF-999&name=Attacker&total=1");
+    await expect(page.locator("main")).toContainText(/no recent order confirmation found/i);
+    await expect(page.locator("main")).not.toContainText("Attacker");
+    await expect(page.getByTestId("confirmed-order-number")).toHaveCount(0);
+
+    // Cart must still hold the item (not wiped by unverified query string)
+    await page.goto("/cart");
+    await expect(page.locator("main")).toContainText(product.name);
+
+    // Encoded '%' sequence (Next.js decodes %25 -> '%', yielding raw 'ORD%ZZ' in params) must not throw 500 URIError
+    const malformedRes = await page.goto("/track/ORD%25ZZ");
+    expect(malformedRes?.status()).toBe(200);
+    await expect(page.locator("main")).toContainText(/not found/i);
+  });
+
+  test("validates BD phone, WAI-ARIA accordion markup, Division -> District cascade, zero overflow, and axe clean", async ({
     page,
     viewport
   }) => {
     const vpWidth = viewport?.width ?? 1440;
     const { product, variant } = await discoverInStockProduct(page, true);
-    await addProductToBag(page, product.slug, vpWidth);
+    await addProductToBag(page, product.slug, variant, vpWidth);
 
     await page.goto("/checkout");
     await expect(page.getByRole("heading", { level: 1, name: /checkout/i })).toBeVisible();
+    const phoneInput = page.locator("#phone");
+    await expect(phoneInput).toBeVisible();
+
+    // Valid HTML5/WAI-ARIA accordion: button inside h2, phrasing-only inside button, aria-controls only when expanded
+    const accordionAudit = await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("main h2 > button[aria-expanded]"));
+      return buttons.map((btn) => {
+        const expanded = btn.getAttribute("aria-expanded") === "true";
+        const controls = btn.getAttribute("aria-controls");
+        return {
+          expanded,
+          hasBlockChild: Boolean(btn.querySelector("div, p, h1, h2, h3, h4, section")),
+          controlsValid: expanded ? Boolean(controls && document.getElementById(controls)) : controls === null
+        };
+      });
+    });
+    expect(accordionAudit).toHaveLength(4);
+    for (const item of accordionAudit) {
+      expect(item.hasBlockChild).toBe(false);
+      expect(item.controlsValid).toBe(true);
+    }
 
     // Font size >= 16px on inputs & touch targets >= 44px
-    const phoneInput = page.locator("#phone");
     expect(await phoneInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
     expect((await phoneInput.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 

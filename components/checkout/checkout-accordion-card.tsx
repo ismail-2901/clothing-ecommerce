@@ -7,6 +7,7 @@ import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils/cn";
 import { formatMoney } from "@/lib/utils/money";
 
@@ -78,6 +79,27 @@ export function CheckoutEmptyView() {
   );
 }
 
+export function CheckoutRedirectingView() {
+  return (
+    <div className="space-y-8" data-testid="checkout-redirecting">
+      <CheckoutHeader />
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex flex-col items-center justify-center gap-3 rounded-[var(--radius-lg)] border border-border bg-surface px-6 py-16 text-center"
+      >
+        <Spinner size="md" />
+        <p className="text-base font-semibold text-foreground">
+          Order placed — preparing your confirmation
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Redirecting you to your receipt now…
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export type CheckoutAccordionCardProps = {
   stepNumber: number;
   title: string;
@@ -113,56 +135,60 @@ export function CheckoutAccordionCard({
         isOpen ? "border-border-strong" : "border-border"
       )}
     >
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer sm:px-6"
-      >
-        <div className="flex min-w-0 items-center gap-3.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-              isComplete && !isOpen
-                ? "bg-success text-accent-foreground"
-                : isOpen
+      <h2 id={headingId} className="m-0 text-base font-semibold text-foreground">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? panelId : undefined}
+          onClick={onToggle}
+          className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer sm:px-6"
+        >
+          <span className="flex min-w-0 items-center gap-3.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                isOpen
                   ? "bg-accent text-accent-foreground"
                   : isComplete
                     ? "bg-success text-accent-foreground"
                     : "bg-muted text-muted-foreground"
-            )}
-          >
-            {isComplete ? <Check size={15} strokeWidth={2.5} /> : stepNumber}
+              )}
+            >
+              {isComplete ? <Check size={15} strokeWidth={2.5} /> : stepNumber}
+            </span>
+
+            <span className="flex min-w-0 flex-col">
+              <span className="text-base font-semibold text-foreground">
+                {title}
+              </span>
+              {!isOpen && (
+                <span className="mt-0.5 truncate text-xs font-normal text-muted-foreground">
+                  {summary}
+                </span>
+              )}
+            </span>
           </span>
 
-          <div className="min-w-0">
-            <h2 id={headingId} className="text-base font-semibold text-foreground">
-              {title}
-            </h2>
-            {!isOpen && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{summary}</p>
-            )}
-          </div>
-        </div>
-
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          {!isOpen && isComplete ? <span>{actionLabel}</span> : null}
-          <ChevronDown
-            size={18}
-            aria-hidden="true"
-            className={cn(
-              "transition-transform duration-[var(--dur-fast)]",
-              isOpen && "rotate-180 text-foreground"
-            )}
-          />
-        </span>
-      </button>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            {!isOpen && isComplete ? <span>{actionLabel}</span> : null}
+            <ChevronDown
+              size={18}
+              aria-hidden="true"
+              className={cn(
+                "transition-transform duration-[var(--dur-fast)]",
+                isOpen && "rotate-180 text-foreground"
+              )}
+            />
+          </span>
+        </button>
+      </h2>
 
       {isOpen && (
         <div
           id={panelId}
+          role="region"
+          aria-labelledby={headingId}
           className="space-y-5 border-t border-border px-5 py-5 sm:px-6 sm:py-6"
         >
           {children}
