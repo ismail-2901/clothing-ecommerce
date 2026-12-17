@@ -174,3 +174,49 @@ export function resolveVariantForSelection(
       v.size.trim().toLowerCase() === targetSize
   );
 }
+
+export function selectQuickAddColor(
+  variants: CatalogVariant[],
+  nextColor: string,
+  currentSize: string
+): { color: string; size: string } {
+  const targetColor = nextColor.trim().toLowerCase();
+  const matchingCurrent = resolveVariantForSelection(variants, nextColor, currentSize);
+  if (matchingCurrent && matchingCurrent.stock > 0) {
+    return { color: nextColor, size: currentSize };
+  }
+
+  const firstAvailable = variants.find(
+    (v) => v.color.trim().toLowerCase() === targetColor && v.stock > 0
+  );
+  if (firstAvailable) {
+    return { color: nextColor, size: firstAvailable.size };
+  }
+
+  const firstForColor = variants.find(
+    (v) => v.color.trim().toLowerCase() === targetColor
+  );
+  return { color: nextColor, size: firstForColor?.size ?? "" };
+}
+
+export function resolveQuickAddVariant(
+  variants: CatalogVariant[],
+  selectedColor: string,
+  selectedSize: string
+): CatalogVariant | undefined {
+  const hasColors = variants.some((v) => v.color.trim().length > 0);
+  const hasSizes = variants.some((v) => v.size.trim().length > 0);
+
+  if (hasColors && hasSizes) {
+    return resolveVariantForSelection(variants, selectedColor, selectedSize);
+  }
+  if (hasColors) {
+    const targetColor = selectedColor.trim().toLowerCase();
+    return variants.find((v) => v.color.trim().toLowerCase() === targetColor);
+  }
+  if (hasSizes) {
+    const targetSize = selectedSize.trim().toLowerCase();
+    return variants.find((v) => v.size.trim().toLowerCase() === targetSize);
+  }
+  return pickDefaultVariant(variants);
+}

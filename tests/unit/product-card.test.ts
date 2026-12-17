@@ -6,7 +6,9 @@ import {
   getCardColors,
   getSwatchColor,
   pickDefaultVariant,
-  resolveVariantForSelection
+  resolveQuickAddVariant,
+  resolveVariantForSelection,
+  selectQuickAddColor
 } from "@/lib/ui/product-card";
 
 function makeVariant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
@@ -127,5 +129,45 @@ describe("product card helpers", () => {
       expect(css.length).toBeGreaterThan(0);
       expect(css).not.toMatch(/#/);
     }
+  });
+
+  it("handles asymmetric out-of-stock colors in QuickAdd without falling back across colors", () => {
+    const asymmetricVariants: CatalogVariant[] = [
+      makeVariant({ id: "v-blk-s", sku: "BLK-S", color: "Black", size: "S", stock: 5 }),
+      makeVariant({ id: "v-ivr-m", sku: "IVR-M", color: "Ivory", size: "M", stock: 0 })
+    ];
+
+    // Clicking out-of-stock Ivory while Black / S is selected must switch size to Ivory's M (never keep S)
+    const nextSelection = selectQuickAddColor(asymmetricVariants, "Ivory", "S");
+    expect(nextSelection).toEqual({ color: "Ivory", size: "M" });
+
+    // Resolving (Ivory, M) returns the out-of-stock Ivory variant (stock 0), never Black / S
+    const resolvedIvory = resolveQuickAddVariant(
+      asymmetricVariants,
+      nextSelection.color,
+      nextSelection.size
+    );
+    expect(resolvedIvory?.id).toBe("v-ivr-m");
+    expect(resolvedIvory?.stock).toBe(0);
+
+    // An unresolved cross-color pair (Ivory, S) must yield undefined instead of falling back to Black / S
+    expect(resolveQuickAddVariant(asymmetricVariants, "Ivory", "S")).toBeUndefined();
+
+    // Switching back to Black while M is selected resolves to Black's available size S
+    const backToBlack = selectQuickAddColor(asymmetricVariants, "Black", "M");
+    expect(backToBlack).toEqual({ color: "Black", size: "S" });
+    expect(resolveQuickAddVariant(asymmetricVariants, backToBlack.color, backToBlack.size)?.id).toBe(
+      "v-blk-s"
+    );
+
+    // When a new color has both OOS and in-stock sizes, selectQuickAddColor picks the in-stock size
+    const multiSizeVariants: CatalogVariant[] = [
+      ...asymmetricVariants,
+      makeVariant({ id: "v-ivr-l", sku: "IVR-L", color: "Ivory", size: "L", stock: 3 })
+    ];
+    expect(selectQuickAddColor(multiSizeVariants, "Ivory", "S")).toEqual({
+      color: "Ivory",
+      size: "L"
+    });
   });
 });

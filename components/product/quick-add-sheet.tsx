@@ -17,7 +17,9 @@ import {
   getCardColors,
   getSwatchColor,
   pickDefaultVariant,
-  resolveVariantForSelection
+  resolveQuickAddVariant,
+  resolveVariantForSelection,
+  selectQuickAddColor
 } from "@/lib/ui/product-card";
 
 export type QuickAddSheetProps = {
@@ -44,34 +46,30 @@ export function QuickAddSheet({ product, open, onOpenChange }: QuickAddSheetProp
     () => defaultVariant?.size ?? sizes[0] ?? ""
   );
 
-  const activeVariant =
-    resolveVariantForSelection(product.variants, selectedColor, selectedSize) ??
+  const activeVariant = resolveQuickAddVariant(
+    product.variants,
+    selectedColor,
+    selectedSize
+  );
+  const priceVariant =
+    activeVariant ??
+    product.variants.find(
+      (v) => v.color.trim().toLowerCase() === selectedColor.trim().toLowerCase()
+    ) ??
     defaultVariant ??
     product.variants[0];
 
   const primaryImage = product.images[0]?.src || "/elaris-women.jpg";
   const primaryAlt = product.images[0]?.alt || product.name;
-  const price = activeVariant?.price ?? 0;
-  const compareAtPrice = activeVariant?.compareAtPrice;
+  const price = priceVariant?.price ?? 0;
+  const compareAtPrice = priceVariant?.compareAtPrice;
   const stock = activeVariant?.stock ?? 0;
   const canAdd = Boolean(activeVariant && stock > 0);
 
   const handleSelectColor = (nextColor: string) => {
-    setSelectedColor(nextColor);
-    const matchingCurrent = resolveVariantForSelection(
-      product.variants,
-      nextColor,
-      selectedSize
-    );
-    if (!matchingCurrent || matchingCurrent.stock <= 0) {
-      const firstAvailable = product.variants.find(
-        (v) =>
-          v.color.trim().toLowerCase() === nextColor.trim().toLowerCase() && v.stock > 0
-      );
-      if (firstAvailable) {
-        setSelectedSize(firstAvailable.size);
-      }
-    }
+    const next = selectQuickAddColor(product.variants, nextColor, selectedSize);
+    setSelectedColor(next.color);
+    setSelectedSize(next.size);
   };
 
   const handleAddToBag = () => {
