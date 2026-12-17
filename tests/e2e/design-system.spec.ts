@@ -52,4 +52,37 @@ test.describe("styleguide", () => {
     );
     expect(overflow).toBe(false);
   });
+
+  test("qty stepper clamps invalid and out-of-range inputs and disables + at max", async ({
+    page
+  }) => {
+    const qtyInput = page.getByRole("textbox", { name: "Item quantity" });
+    await qtyInput.fill("abc");
+    await qtyInput.blur();
+    await expect(qtyInput).toHaveValue("1");
+
+    await qtyInput.fill("99");
+    await qtyInput.blur();
+    await expect(qtyInput).toHaveValue("5");
+
+    const incBtn = page.getByRole("button", { name: "Increase item quantity" });
+    await expect(incBtn).toBeDisabled();
+  });
+
+  test("error input sets aria-invalid and wires aria-describedby", async ({ page }) => {
+    const input = page.getByLabel("Coupon code");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    const describedBy = await input.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const errorEl = page.locator(`#${describedBy!.split(" ")[0]}`);
+    await expect(errorEl).toHaveText("Invalid coupon code");
+  });
+
+  test("switch toggles aria-checked on Space", async ({ page }) => {
+    const sw = page.getByRole("switch", { name: "SMS delivery updates" });
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    await sw.focus();
+    await page.keyboard.press("Space");
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+  });
 });

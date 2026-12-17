@@ -13,21 +13,31 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
 import { InsetList, InsetListItem } from "@/components/ui/inset-list";
 import { Price } from "@/components/ui/price";
+import { QtyStepper } from "@/components/ui/qty-stepper";
+import { Radio } from "@/components/ui/radio";
 import { Rating } from "@/components/ui/rating";
 import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export function StyleguideClient() {
   const [selectedSizes, setSelectedSizes] = useState<string[]>(["M"]);
   const [density, setDensity] = useState<"cozy" | "compact">("cozy");
+  const [qty, setQty] = useState(2);
+  const [smsUpdates, setSmsUpdates] = useState(false);
+  const [deliveryMethod, setDeliveryMethod] = useState("inside-dhaka");
 
   const toggleSize = (size: string) => {
     setSelectedSizes((prev) =>
@@ -280,6 +290,89 @@ export function StyleguideClient() {
                   }
                 ]}
               />
+            </div>
+          </div>
+        </section>
+
+        {/* Form Primitives */}
+        <section className="space-y-6">
+          <h2 className="font-display text-3xl text-foreground">Form Controls</h2>
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-lg border border-border bg-surface p-6 space-y-4">
+              <Input
+                label="Full name"
+                placeholder="Nadia Rahman"
+                hint="Used on your delivery parcel."
+              />
+              <Input
+                label="Coupon code"
+                defaultValue="EXPIRED99"
+                error="Invalid coupon code"
+              />
+              <Select
+                label="Division"
+                defaultValue="dhaka"
+                options={[
+                  { value: "dhaka", label: "Dhaka" },
+                  { value: "chattogram", label: "Chattogram" },
+                  { value: "sylhet", label: "Sylhet" }
+                ]}
+              />
+              <Textarea
+                label="Delivery notes"
+                placeholder="Call 10 minutes before arriving at the gate..."
+              />
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface p-6 space-y-6">
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">Quantity stepper (max 5)</p>
+                <QtyStepper
+                  value={qty}
+                  min={1}
+                  max={5}
+                  onChange={setQty}
+                  label="Item quantity"
+                />
+              </div>
+
+              <div className="space-y-1 border-t border-border pt-4">
+                <Checkbox
+                  label="Gift wrapping"
+                  description="Hand-folded in recycled bone linen paper."
+                  defaultChecked
+                />
+                <fieldset className="space-y-1 pt-2">
+                  <legend className="px-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Delivery speed
+                  </legend>
+                  <Radio
+                    name="delivery"
+                    value="inside-dhaka"
+                    checked={deliveryMethod === "inside-dhaka"}
+                    onChange={() => setDeliveryMethod("inside-dhaka")}
+                    label="Inside Dhaka — ৳80"
+                    description="2–3 business days"
+                  />
+                  <Radio
+                    name="delivery"
+                    value="outside-dhaka"
+                    checked={deliveryMethod === "outside-dhaka"}
+                    onChange={() => setDeliveryMethod("outside-dhaka")}
+                    label="Outside Dhaka — ৳150"
+                    description="3–5 business days"
+                  />
+                </fieldset>
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <Switch
+                  label="SMS delivery updates"
+                  description="Receive dispatch and courier notifications."
+                  checked={smsUpdates}
+                  onCheckedChange={setSmsUpdates}
+                />
+              </div>
             </div>
           </div>
         </section>
