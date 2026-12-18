@@ -7,6 +7,31 @@ import { signOut } from "@/lib/auth/client";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 
+type SignOutResponse = { error?: { message?: string } | null } | undefined;
+
+export async function performSignOut({
+  signOutFn,
+  onSuccess,
+  onError
+}: {
+  signOutFn: () => Promise<SignOutResponse>;
+  onSuccess: () => void;
+  onError: (message?: string) => void;
+}): Promise<boolean> {
+  try {
+    const result = await signOutFn();
+    if (result?.error) {
+      onError(result.error.message || "Please try again.");
+      return false;
+    }
+    onSuccess();
+    return true;
+  } catch {
+    onError("Please try again.");
+    return false;
+  }
+}
+
 export function AccountSignOutRow() {
   const router = useRouter();
   const { toast } = useToast();
@@ -15,23 +40,27 @@ export function AccountSignOutRow() {
   async function handleSignOut() {
     if (signingOut) return;
     setSigningOut(true);
-    try {
-      await signOut();
-      toast({
-        title: "Signed out",
-        description: "You have been signed out safely.",
-        tone: "neutral"
-      });
-      router.push("/");
-      router.refresh();
-    } catch {
-      setSigningOut(false);
-      toast({
-        title: "Sign out failed",
-        description: "Please try again.",
-        tone: "danger"
-      });
-    }
+
+    await performSignOut({
+      signOutFn: () => signOut(),
+      onSuccess: () => {
+        toast({
+          title: "Signed out",
+          description: "You have been signed out safely.",
+          tone: "neutral"
+        });
+        router.push("/");
+        router.refresh();
+      },
+      onError: (message) => {
+        setSigningOut(false);
+        toast({
+          title: "Sign out failed",
+          description: message || "Please try again.",
+          tone: "danger"
+        });
+      }
+    });
   }
 
   return (

@@ -149,13 +149,50 @@ test.describe("Auth Pages & Flows", () => {
 
     await expect(page.getByRole("group", { name: /6-digit verification code/i })).toBeVisible();
     const digit1 = page.getByRole("textbox", { name: "Digit 1" });
+    const digit3 = page.getByRole("textbox", { name: "Digit 3" });
+    const digit6 = page.getByRole("textbox", { name: "Digit 6" });
     const digitBox = await digit1.boundingBox();
     expect(digitBox).not.toBeNull();
     expect(digitBox!.width).toBeGreaterThanOrEqual(44);
     expect(digitBox!.height).toBeGreaterThanOrEqual(44);
+
+    // Resend starts in 60s cooldown right after registration sent the OTP
+    const resendBtn = page.getByRole("button", { name: /resend in \d+s/i });
+    await expect(resendBtn).toBeVisible();
+    await expect(resendBtn).toBeDisabled();
+
+    // Pasting a 6-digit code into a non-first digit populates all 6 slots cleanly
+    await digit3.focus();
+    await digit3.evaluate((el) => {
+      const evt = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(evt, "clipboardData", {
+        value: { getData: () => "123456" }
+      });
+      el.dispatchEvent(evt);
+    });
+    await expect(digit1).toHaveValue("1");
+    await expect(digit6).toHaveValue("6");
+
+    // Pressing Enter submits the OTP <form>; lockout/invalidation error clears stale digits
+    await page.route("**/api/auth/verify-otp", async (route) => {
+      await route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "Too many failed attempts. Code has been invalidated. Please request a new one."
+        })
+      });
+    });
+    await digit6.press("Enter");
+    await expect(page.locator("main [role='alert']").first()).toContainText(/invalidated/i);
+    await expect(digit1).toHaveValue("");
+    await expect(digit6).toHaveValue("");
+    await expect(page.getByRole("button", { name: /verify email/i })).toHaveCSS("opacity", "1");
+
     await expectNoOverflow(page);
     await expectNoCriticalAxe(page, "main");
 
+    await page.unroute("**/api/auth/verify-otp");
     await page.unroute("**/api/auth/sign-up/email");
     await page.unroute("**/api/auth/send-otp");
   });

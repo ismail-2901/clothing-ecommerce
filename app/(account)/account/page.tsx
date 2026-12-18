@@ -63,7 +63,7 @@ export default async function AccountPage() {
           <div className="flex min-w-0 items-center gap-4">
             <div
               aria-hidden="true"
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-muted font-display text-2xl text-foreground"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-muted font-sans text-lg font-semibold text-foreground"
             >
               {getInitials(user.name, user.email)}
             </div>

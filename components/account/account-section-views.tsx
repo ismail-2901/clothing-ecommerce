@@ -33,15 +33,41 @@ export function ProfileSectionView({
     <>
       <h2 className="sr-only">Profile details</h2>
       <InsetList title="Personal Information">
-        <InsetListItem
-          icon={UserRound}
-          label="Full name"
-          value={user?.name ?? "—"}
-        />
-        <InsetListItem
-          label="Email"
-          value={`${user?.email ?? "—"}${user?.emailVerified ? " · Verified" : " · Unverified"}`}
-        />
+        <div className="flex min-h-[52px] items-start justify-between gap-4 px-4 py-3">
+          <span className="flex shrink-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-muted text-foreground"
+            >
+              <UserRound size={16} />
+            </span>
+            <span className="text-sm font-medium text-foreground">
+              Full name
+            </span>
+          </span>
+          <span className="min-w-0 flex-1 break-words pt-1 text-right text-sm text-muted-foreground">
+            {user?.name ?? "—"}
+          </span>
+        </div>
+
+        <div className="flex min-h-[52px] items-start justify-between gap-4 px-4 py-3">
+          <span className="shrink-0 text-sm font-medium text-foreground">
+            Email
+          </span>
+          <span className="min-w-0 flex-1 break-all text-right text-sm text-muted-foreground">
+            {user?.email ?? "—"}
+          </span>
+        </div>
+
+        <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-3">
+          <span className="shrink-0 text-sm font-medium text-foreground">
+            Verification
+          </span>
+          <Badge variant={user?.emailVerified ? "success" : "warning"}>
+            {user?.emailVerified ? "Verified" : "Unverified"}
+          </Badge>
+        </div>
+
         <InsetListItem label="Phone" value={user?.phone ?? "Not added"} />
         <InsetListItem label="Member since" value={memberSince ?? "—"} />
       </InsetList>

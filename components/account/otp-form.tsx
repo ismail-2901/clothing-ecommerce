@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type FormEvent,
   type KeyboardEvent
 } from "react";
 import { useRouter } from "next/navigation";
@@ -16,20 +17,60 @@ interface OtpFormProps {
   email: string;
 }
 
-const COOLDOWN_SECONDS = 60;
+export const INITIAL_OTP_COOLDOWN_SECONDS = 60;
+
+export function shouldStartResendCooldown(status: number, ok: boolean): boolean {
+  return ok || status === 429;
+}
+
+export function shouldClearOtpDigits(status: number, message?: string): boolean {
+  if (status === 429) return true;
+  if (!message) return false;
+  return /invalidat|lock|too many|expired/i.test(message);
+}
+
+export function applyOtpPaste(
+  current: string[],
+  index: number,
+  rawText: string
+): { digits: string[]; focusIndex: number } | null {
+  const pasted = rawText.replace(/\D/g, "").slice(0, 6);
+  if (!pasted) return null;
+  const startIndex = pasted.length >= 6 ? 0 : index;
+  const next = [...current];
+  for (let i = 0; i < pasted.length && startIndex + i < 6; i++) {
+    next[startIndex + i] = pasted[i];
+  }
+  return {
+    digits: next,
+    focusIndex: Math.min(startIndex + pasted.length, 5)
+  };
+}
 
 export function OtpForm({ email }: OtpFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(
+    INITIAL_OTP_COOLDOWN_SECONDS
+  );
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     inputRefs.current[0]?.focus();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -54,21 +95,22 @@ export function OtpForm({ email }: OtpFormProps) {
     }
   }
 
-  function handlePaste(e: ClipboardEvent<HTMLInputElement>) {
+  function handlePaste(index: number, e: ClipboardEvent<HTMLInputElement>) {
     e.preventDefault();
-    const pasted = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, 6);
-    if (!pasted) return;
-    const next = [...digits];
-    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
-    setDigits(next);
-    const focusIndex = Math.min(pasted.length, 5);
-    inputRefs.current[focusIndex]?.focus();
+    const applied = applyOtpPaste(
+      digits,
+      index,
+      e.clipboardData.getData("text")
+    );
+    if (!applied) return;
+    setDigits(applied.digits);
+    inputRefs.current[applied.focusIndex]?.focus();
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+
     const code = digits.join("");
     if (code.length < 6) {
       setError("Enter all 6 digits.");
@@ -87,7 +129,12 @@ export function OtpForm({ email }: OtpFormProps) {
       setLoading(false);
 
       if (!res.ok) {
-        setError(data.error ?? "Verification failed.");
+        const message = data.error ?? "Verification failed.";
+        setError(message);
+        if (shouldClearOtpDigits(res.status, message)) {
+          setDigits(Array(6).fill(""));
+          inputRefs.current[0]?.focus();
+        }
         return;
       }
 
@@ -97,7 +144,7 @@ export function OtpForm({ email }: OtpFormProps) {
         description: "Redirecting you to sign in.",
         tone: "success"
       });
-      setTimeout(() => router.push("/login"), 1500);
+      redirectTimerRef.current = setTimeout(() => router.push("/login"), 1500);
     } catch {
       setLoading(false);
       setError("Network error. Please try again.");
@@ -105,9 +152,9 @@ export function OtpForm({ email }: OtpFormProps) {
   }
 
   async function handleResend() {
-    if (resendCooldown > 0) return;
+    if (resendCooldown > 0 || resending) return;
     setError(null);
-    setResendCooldown(COOLDOWN_SECONDS);
+    setResending(true);
 
     try {
       const res = await fetch("/api/auth/resend-otp", {
@@ -116,18 +163,26 @@ export function OtpForm({ email }: OtpFormProps) {
         body: JSON.stringify({ email })
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setResending(false);
+
+      if (shouldStartResendCooldown(res.status, res.ok)) {
+        setResendCooldown(INITIAL_OTP_COOLDOWN_SECONDS);
+      }
 
       if (!res.ok) {
         setError(data.error ?? "Failed to resend code.");
         return;
       }
 
+      setDigits(Array(6).fill(""));
+      inputRefs.current[0]?.focus();
       toast({
         title: "Code resent",
         description: `A fresh verification code was sent to ${email}.`,
         tone: "success"
       });
     } catch {
+      setResending(false);
       setError("Network error while resending code.");
     }
   }
@@ -149,11 +204,13 @@ export function OtpForm({ email }: OtpFormProps) {
   }
 
   return (
-    <div className="grid gap-5">
+    <form onSubmit={handleSubmit} className="grid gap-5">
       <div className="rounded-[var(--radius-md)] border border-border bg-background p-4 text-center text-sm text-muted-foreground">
         We sent a 6-digit code to{" "}
-        <strong className="font-semibold text-foreground">{email}</strong>. It
-        expires in 15 minutes.
+        <strong className="font-semibold text-foreground break-all">
+          {email}
+        </strong>
+        . It expires in 15 minutes.
       </div>
 
       <div
@@ -174,7 +231,7 @@ export function OtpForm({ email }: OtpFormProps) {
             value={digit}
             onChange={(e) => handleDigitChange(i, e.target.value)}
             onKeyDown={(e) => handleKeyDown(i, e)}
-            onPaste={i === 0 ? handlePaste : undefined}
+            onPaste={(e) => handlePaste(i, e)}
             className="tabular h-12 min-h-[48px] w-full min-w-[44px] rounded-md border border-border-strong bg-surface text-center text-base font-semibold text-foreground transition-colors duration-[var(--dur-fast)] focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:text-lg"
             aria-label={`Digit ${i + 1}`}
           />
@@ -191,11 +248,10 @@ export function OtpForm({ email }: OtpFormProps) {
       )}
 
       <Button
-        type="button"
+        type="submit"
         variant="primary"
         size="lg"
         loading={loading}
-        onClick={handleSubmit}
         className="w-full"
       >
         Verify email
@@ -206,12 +262,16 @@ export function OtpForm({ email }: OtpFormProps) {
         <button
           type="button"
           onClick={handleResend}
-          disabled={resendCooldown > 0}
+          disabled={resendCooldown > 0 || resending}
           className="tabular inline-flex min-h-[44px] cursor-pointer items-center px-1 font-semibold text-foreground underline underline-offset-4 transition-opacity hover:opacity-80 disabled:pointer-events-none disabled:opacity-50"
         >
-          {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+          {resending
+            ? "Sending…"
+            : resendCooldown > 0
+              ? `Resend in ${resendCooldown}s`
+              : "Resend code"}
         </button>
       </p>
-    </div>
+    </form>
   );
 }

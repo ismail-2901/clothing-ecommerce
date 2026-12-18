@@ -127,6 +127,12 @@ export default async function AccountSectionPage({ params }: Props) {
   if (section === "security") {
     const sessions = await prisma.session.findMany({
       where: { userId: session.userId, expiresAt: { gte: new Date() } },
+      select: {
+        id: true,
+        userAgent: true,
+        ipAddress: true,
+        createdAt: true
+      },
       orderBy: { createdAt: "desc" },
       take: 5
     });
