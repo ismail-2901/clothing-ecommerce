@@ -32,13 +32,13 @@ export function NotFoundView() {
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        <Button asChild variant="primary" size="md">
+        <Button asChild variant="primary" size="md" className="min-h-[45px]">
           <Link href="/shop">
             <span>Continue Shopping</span>
             <ArrowRight size={15} aria-hidden="true" />
           </Link>
         </Button>
-        <Button asChild variant="outline" size="md">
+        <Button asChild variant="outline" size="md" className="min-h-[45px]">
           <Link href="/">Back to Home</Link>
         </Button>
       </div>

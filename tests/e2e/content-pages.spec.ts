@@ -40,6 +40,20 @@ async function expectEditorialHeader(page: Page) {
   });
   expect(styles.fontSize).toBeGreaterThanOrEqual(28);
   expect(styles.fontFamily.toLowerCase()).toContain("instrument");
+
+  const invalidDisplayNodes = await page.locator("main .font-display").evaluateAll((els) =>
+    els
+      .map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          tag: el.tagName,
+          fontSize: parseFloat(cs.fontSize),
+          fontWeight: parseInt(cs.fontWeight, 10)
+        };
+      })
+      .filter((info) => info.fontSize < 28 || info.fontWeight >= 600 || info.tag === "P")
+  );
+  expect(invalidDisplayNodes).toEqual([]);
 }
 
 test.describe("Content, Policy, Offers & Error Pages", () => {
@@ -88,7 +102,7 @@ test.describe("Content, Policy, Offers & Error Pages", () => {
       for (const cta of [shopLink, homeLink]) {
         const box = await cta.boundingBox();
         expect(box).not.toBeNull();
-        expect(box!.height).toBeGreaterThanOrEqual(43.5);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
       }
 
       await expectFullPageHealthy(page);

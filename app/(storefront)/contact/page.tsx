@@ -84,10 +84,14 @@ export default function ContactPage() {
           message: form.message.trim()
         })
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
 
-      if (!res.ok || !data.ok) {
-        const msg = data.error ?? "Unable to send your message. Please try again.";
+      if (!res.ok || !data?.ok) {
+        const msg =
+          data?.error ?? "Unable to send your message. Please try again.";
         setServerError(msg);
         setStatus("idle");
         toast({
@@ -221,7 +225,7 @@ export default function ContactPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-success">
               <CheckCircle2 size={24} aria-hidden="true" />
             </div>
-            <h2 className="font-display text-[1.75rem] leading-tight text-foreground">
+            <h2 className="font-display text-[1.75rem] font-normal leading-tight text-foreground">
               Message sent
             </h2>
             <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">

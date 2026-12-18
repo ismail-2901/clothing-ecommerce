@@ -1,7 +1,7 @@
 "use client";
 
 import "./globals.css";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,13 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     Sentry.captureException(error);
   }, [error]);
 
+  const fallbackFonts = {
+    "--font-onest": "system-ui, -apple-system, 'Segoe UI', Roboto",
+    "--font-instrument": "Georgia, 'Times New Roman'"
+  } as CSSProperties;
+
   return (
-    <html lang="en">
+    <html lang="en" style={fallbackFonts}>
       <head>
         <title>Something went wrong | Elaris</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />

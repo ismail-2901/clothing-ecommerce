@@ -72,7 +72,7 @@ export default function AboutPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               {pillar.label}
             </p>
-            <p className="tabular font-display mt-2 text-3xl text-foreground">
+            <p className="tabular font-sans mt-2 text-2xl font-semibold text-foreground sm:text-3xl">
               {pillar.value}
             </p>
           </div>

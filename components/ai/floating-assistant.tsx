@@ -3,6 +3,7 @@
 import {
   type FormEvent,
   type KeyboardEvent,
+  useEffect,
   useId,
   useRef,
   useState
@@ -46,8 +47,17 @@ export function FloatingAssistant() {
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusTimerRef = useRef<number | null>(null);
   const panelId = useId();
   const inputId = "assistant-message";
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   if (pathname.startsWith("/products/") || pathname.startsWith("/checkout")) {
     return null;
@@ -67,16 +77,21 @@ export function FloatingAssistant() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed })
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         text?: string;
+        error?: string;
         products?: ProductCard[];
-      };
+      } | null;
+      const fallbackMsg = "I could not process that request. Please try again.";
+      const replyText = !res.ok
+        ? (data?.error ?? data?.text ?? fallbackMsg)
+        : (data?.text ?? fallbackMsg);
       setHistory((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: data.text ?? "I could not process that request. Please try again.",
-          products: data.products ?? []
+          text: replyText,
+          products: res.ok ? (data?.products ?? []) : []
         }
       ]);
     } catch {
@@ -94,15 +109,25 @@ export function FloatingAssistant() {
     void send(message);
   }
 
+  function scheduleFocus(fn: () => void, delayMs: number) {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      fn();
+    }, delayMs);
+  }
+
   function openAssistant() {
     setOpen(true);
-    window.setTimeout(() => inputRef.current?.focus(), 60);
+    scheduleFocus(() => inputRef.current?.focus(), 60);
   }
 
   function closeAssistant(restoreFocus = false) {
     setOpen(false);
     if (restoreFocus) {
-      window.setTimeout(() => triggerRef.current?.focus(), 0);
+      scheduleFocus(() => triggerRef.current?.focus(), 0);
     }
   }
 
@@ -285,7 +310,7 @@ export function FloatingAssistant() {
         type="button"
         onClick={open ? () => closeAssistant(false) : openAssistant}
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         className="glass-strong group ml-auto flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-full px-2.5 py-2 text-foreground transition-[transform,box-shadow,border-color] duration-[var(--dur-fast)] ease-[var(--ease-spring)] hover:border-border-strong active:scale-[0.98] sm:pr-4 cursor-pointer"
       >
         <span

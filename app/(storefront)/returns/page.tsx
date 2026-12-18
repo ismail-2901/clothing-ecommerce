@@ -67,7 +67,7 @@ export default function ReturnsPage() {
               <p className="pt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 {item.label}
               </p>
-              <p className="tabular font-display text-2xl text-foreground">
+              <p className="tabular font-sans text-2xl font-semibold text-foreground">
                 {item.value}
               </p>
               <p className="text-xs text-muted-foreground">{item.note}</p>
