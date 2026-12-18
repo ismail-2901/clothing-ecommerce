@@ -1,16 +1,18 @@
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
-import { formatMoney } from "@/lib/utils/money";
-import { Download, ShoppingBag, Clock, Package, CheckCircle2, AlertCircle } from "lucide-react";
-import { prisma } from "@/db/prisma";
-import { AdminSearchInput } from "@/components/admin/admin-search-input";
+import { CheckCircle2, Clock, Download, Package, ShoppingBag } from "lucide-react";
+import { AdminKpiCard } from "@/components/admin/admin-kpi-card";
 import {
   AdminOrdersManager,
   type AdminOrderRow,
   type StatusCounts
 } from "@/components/admin/admin-orders-manager";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { AdminSearchInput } from "@/components/admin/admin-search-input";
+import { Button } from "@/components/ui/button";
+import { prisma } from "@/db/prisma";
 import type { OrderStatus } from "@/features/orders/state-machine";
+import { formatMoney } from "@/lib/utils/money";
 
 type PageProps = {
   searchParams: Promise<{ q?: string; status?: string }>;
@@ -18,18 +20,14 @@ type PageProps = {
 
 export default async function AdminOrdersPage({ searchParams }: PageProps) {
   const { q, status } = (await searchParams) || {};
-
   const whereClause: Record<string, unknown> = {};
 
   if (status && status.trim()) {
     const st = status.trim().toUpperCase();
-    if (st === "RETURNED") {
-      whereClause.status = {
-        in: ["RETURN_REQUESTED", "RETURNED", "REFUNDED", "FAILED_DELIVERY"]
-      };
-    } else {
-      whereClause.status = st as OrderStatus;
-    }
+    whereClause.status =
+      st === "RETURNED"
+        ? { in: ["RETURN_REQUESTED", "RETURNED", "REFUNDED", "FAILED_DELIVERY"] }
+        : (st as OrderStatus);
   }
 
   if (q && q.trim()) {
@@ -44,7 +42,6 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
     ];
   }
 
-  // Fetch orders with relations, status counts, and KPIs in parallel
   const [
     rawOrders,
     totalCount,
@@ -122,38 +119,17 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
   const reviewSum = pendingCount + confirmedCount;
   const totalRevenue = revenueAgg._sum.grandTotal || 0;
 
-  // Format orders for table and printable generator
   const formattedOrders: AdminOrderRow[] = rawOrders.map((o) => {
     const custSnapshot = o.customerSnapshot as Record<string, string> | null;
     const address = o.deliveryAddress as Record<string, string> | null;
-
-    const customerName =
-      o.user?.name ||
-      custSnapshot?.name ||
-      address?.name ||
-      "Guest Customer";
-
-    const customerEmail =
-      o.user?.email ||
-      custSnapshot?.email ||
-      o.guestEmail ||
-      "No email";
-
-    const customerPhone =
-      address?.phone ||
-      o.user?.phone ||
-      custSnapshot?.phone ||
-      o.guestPhone ||
-      null;
-
     const createdDate = new Date(o.createdAt);
 
     return {
       id: o.id,
       orderNumber: o.orderNumber || o.id.slice(-6).toUpperCase(),
-      customer: customerName,
-      email: customerEmail,
-      phone: customerPhone,
+      customer: o.user?.name || custSnapshot?.name || address?.name || "Guest Customer",
+      email: o.user?.email || custSnapshot?.email || o.guestEmail || "No email",
+      phone: address?.phone || o.user?.phone || custSnapshot?.phone || o.guestPhone || null,
       itemsCount: o.items.reduce((acc, i) => acc + i.quantity, 0),
       firstItem: o.items[0]?.name || "Apparel Item",
       total: o.grandTotal,
@@ -164,18 +140,20 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
       date: createdDate.toLocaleDateString("en-BD", {
         month: "short",
         day: "numeric",
-        year: "numeric"
+        year: "numeric",
+        timeZone: "Asia/Dhaka"
       }),
       time: createdDate.toLocaleTimeString("en-BD", {
         hour: "2-digit",
-        minute: "2-digit"
+        minute: "2-digit",
+        timeZone: "Asia/Dhaka"
       }),
       rawDate: createdDate.toISOString(),
       subtotal: o.subtotal,
       discountTotal: o.discountTotal,
       shippingTotal: o.shippingTotal,
-      deliveryAddress: o.deliveryAddress as Record<string, any> | null,
-      customerSnapshot: o.customerSnapshot as Record<string, any> | null,
+      deliveryAddress: o.deliveryAddress as Record<string, unknown> | null,
+      customerSnapshot: o.customerSnapshot as Record<string, unknown> | null,
       items: o.items.map((i) => ({
         id: i.id,
         name: i.name,
@@ -185,7 +163,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
         unitPrice: i.unitPrice,
         quantity: i.quantity,
         lineTotal: i.lineTotal,
-        productSnapshot: i.productSnapshot as Record<string, any> | null
+        productSnapshot: i.productSnapshot as Record<string, unknown> | null
       })),
       payments: o.payments
     };
@@ -193,112 +171,65 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Top Header Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Orders &amp; Fulfillment Control Center
-            </h1>
-            <span className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 text-[11px] font-bold text-foreground font-mono">
-              {totalCount} Total
-            </span>
-          </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Manage customer transactions, dispatch fulfillment workflows, and generate courier
-            consignments
-          </p>
-        </div>
+      <AdminPageHeader
+        eyebrow="Commerce"
+        title="Orders"
+        description="Manage customer transactions, enforce fulfillment transitions, and generate courier consignments."
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Orders" }]}
+        actions={
+          <Button asChild variant="outline" size="md">
+            <a href="/api/admin/export/orders" download>
+              <Download size={15} aria-hidden="true" />
+              <span>Export CSV</span>
+            </a>
+          </Button>
+        }
+      />
 
-        <div className="flex items-center gap-2.5">
-          <a
-            href="/api/admin/export/orders"
-            download
-            className="flex items-center gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs hover:bg-muted/40 transition"
-          >
-            <Download size={14} />
-            <span>Export CSV</span>
-          </a>
-        </div>
-      </div>
+      <section aria-label="Order metrics" className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <AdminKpiCard
+          label="Total Orders"
+          value={totalCount}
+          delta={formatMoney(totalRevenue)}
+          hint="gross sales"
+          icon={<ShoppingBag size={17} />}
+        />
+        <AdminKpiCard
+          label="Awaiting Review"
+          value={reviewSum}
+          delta={`${pendingCount} pending`}
+          tone="warning"
+          href="/admin/orders?status=PENDING"
+          icon={<Clock size={17} />}
+        />
+        <AdminKpiCard
+          label="In Fulfillment"
+          value={inTransitSum}
+          hint="packing & transit"
+          tone="accent"
+          href="/admin/orders?status=PROCESSING"
+          icon={<Package size={17} />}
+        />
+        <AdminKpiCard
+          label="Delivered"
+          value={deliveredCount}
+          hint="completed orders"
+          tone="success"
+          href="/admin/orders?status=DELIVERED"
+          icon={<CheckCircle2 size={17} />}
+        />
+      </section>
 
-      {/* 4 Compact Enterprise KPI Cards */}
-      <div className="grid gap-3.5 grid-cols-2 lg:grid-cols-4">
-        {/* Card 1: Total Volume & Revenue */}
-        <div className="rounded-xl border border-border bg-background p-4 shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-xs font-semibold">Total Orders</span>
-            <ShoppingBag size={15} />
-          </div>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-black text-foreground font-mono">{totalCount}</span>
-            <span className="text-xs font-bold text-muted-foreground font-mono">
-              {formatMoney(totalRevenue)}
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Lifetime volume &amp; gross sales</p>
-        </div>
-
-        {/* Card 2: Needs Review (Pending & Confirmed) */}
-        <div className="rounded-xl border border-border bg-background p-4 shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-xs font-semibold">Awaiting Review</span>
-            <Clock size={15} className="text-amber-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-600 font-mono">{reviewSum}</span>
-            {pendingCount > 0 && (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
-                {pendingCount} Pending
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Requires staff confirmation</p>
-        </div>
-
-        {/* Card 3: In Fulfillment Pipeline */}
-        <div className="rounded-xl border border-border bg-background p-4 shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-xs font-semibold">In Fulfillment</span>
-            <Package size={15} className="text-blue-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-blue-600 font-mono">{inTransitSum}</span>
-            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
-              Packing &amp; Transit
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Processing or with courier</p>
-        </div>
-
-        {/* Card 4: Delivered & Completed */}
-        <div className="rounded-xl border border-border bg-background p-4 shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-xs font-semibold">Delivered</span>
-            <CheckCircle2 size={15} className="text-emerald-600" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-600 font-mono">{deliveredCount}</span>
-            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-              Successful
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Successfully closed orders</p>
-        </div>
-      </div>
-
-      {/* Search Input Bar */}
-      <div className="rounded-xl border border-border bg-background p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:max-w-md">
-          <AdminSearchInput placeholder="Search by order #, customer name, email, or phone…" />
+          <AdminSearchInput placeholder="Search order #, name, email, or phone…" />
         </div>
-        <div className="text-xs text-muted-foreground">
-          Showing <span className="font-bold text-foreground">{formattedOrders.length}</span>{" "}
-          orders matching criteria
-        </div>
+        <p className="tabular text-xs text-muted-foreground">
+          Showing <strong className="font-semibold text-foreground">{formattedOrders.length}</strong>{" "}
+          matching orders
+        </p>
       </div>
 
-      {/* Main Interactive Table & Bulk Controls */}
       <AdminOrdersManager
         orders={formattedOrders}
         counts={counts}

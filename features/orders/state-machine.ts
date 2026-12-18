@@ -44,6 +44,25 @@ export class OrderStateError extends Error {
   }
 }
 
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: "Pending",
+  CONFIRMED: "Confirmed",
+  PROCESSING: "Processing",
+  PACKED: "Packed",
+  SHIPPED: "Shipped",
+  OUT_FOR_DELIVERY: "Out for Delivery",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+  RETURN_REQUESTED: "Return Requested",
+  RETURNED: "Returned",
+  REFUNDED: "Refunded",
+  FAILED_DELIVERY: "Failed Delivery"
+};
+
+export function getAllowedOrderTransitions(from: OrderStatus): OrderStatus[] {
+  return [...(allowedTransitions[from] ?? [])];
+}
+
 export function canTransitionOrderStatus(from: OrderStatus, to: OrderStatus) {
   return allowedTransitions[from].includes(to);
 }
