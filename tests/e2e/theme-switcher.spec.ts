@@ -70,7 +70,7 @@ test.describe("Live Storefront Theme Switching", () => {
     expect(reloadedBg).toBe("rgb(246, 242, 236)");
   });
 
-  test("unmigrated /admin stays pinned to light scope even when storefront is in dark mode", async ({
+  test("/admin inherits dark mode with zero severe axe violations", async ({
     page,
     context
   }) => {
@@ -79,7 +79,7 @@ test.describe("Live Storefront Theme Switching", () => {
 
     // Pass Layer 1 cookie-presence check in middleware with a non-valid token so
     // Layer 2 in AdminLayout runs, rejects unauthorized access, and renders AdminLockScreen
-    // inside the pinned data-theme="light" scope.
+    // inheriting the active dark theme.
     await context.addCookies([
       {
         name: "better-auth.session_token",
@@ -91,22 +91,11 @@ test.describe("Live Storefront Theme Switching", () => {
 
     await page.goto("/admin");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const adminScope = page.locator('[data-theme="light"]').first();
-    await expect(adminScope).toBeVisible();
-    const adminBg = await adminScope.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(adminBg).toBe("rgb(246, 242, 236)");
-    const adminColorScheme = await adminScope.evaluate((el) => getComputedStyle(el).colorScheme);
-    expect(adminColorScheme).toBe("light");
-
-    // Verify Tailwind dark: variant does not leak inside the pinned light subtree
-    const leakedDarkColor = await adminScope.evaluate((el) => {
-      const probe = document.createElement("div");
-      probe.className = "dark:bg-zinc-800";
-      el.appendChild(probe);
-      const bg = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return bg;
-    });
-    expect(leakedDarkColor).toBe("rgba(0, 0, 0, 0)");
+    const adminBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(adminBg).toBe("rgb(16, 14, 12)");
+    const adminColorScheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    expect(adminColorScheme).toBe("dark");
+    await expect(page.locator('[data-theme="light"]')).toHaveCount(0);
+    await expectNoSevereAxe(page);
   });
 });

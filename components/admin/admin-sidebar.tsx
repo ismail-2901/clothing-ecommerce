@@ -288,8 +288,6 @@ export function AdminMobileNav({ user }: { user: UserInfo }) {
 
   const drawerContent = (
     <div
-      data-theme="light"
-      style={{ colorScheme: "light" }}
       aria-hidden={!open}
       className={cn(
         "fixed inset-0 z-[9999] lg:hidden transition-[visibility] duration-[var(--dur-base)]",

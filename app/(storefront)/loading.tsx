@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function StorefrontLoading() {
   return (
-    <div aria-label="Loading storefront" className="bg-background">
+    <div role="status" aria-label="Loading storefront" className="bg-background">
       {/* Hero Skeleton */}
       <div className="grid grid-cols-1 border-b border-border lg:min-h-[min(78vh,780px)] lg:grid-cols-[1.08fr_1fr]">
         <Skeleton className="order-first aspect-[4/5] max-h-[430px] rounded-none lg:order-last lg:aspect-auto lg:max-h-none lg:min-h-full" />

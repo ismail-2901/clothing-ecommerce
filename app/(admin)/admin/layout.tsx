@@ -38,11 +38,7 @@ export default async function AdminLayout({
 
   if (!isBetterAuthAdmin) {
     return (
-      <div
-        data-theme="light"
-        className="min-h-screen bg-background text-foreground"
-        style={{ colorScheme: "light" }}
-      >
+      <div className="min-h-screen bg-background text-foreground">
         <ToastProvider>
           <AdminLockScreen />
         </ToastProvider>
@@ -57,11 +53,7 @@ export default async function AdminLayout({
   };
 
   return (
-    <div
-      data-theme="light"
-      className="min-h-screen bg-background text-foreground"
-      style={{ colorScheme: "light" }}
-    >
+    <div className="min-h-screen bg-background text-foreground">
       <ToastProvider>
         <AdminShell user={userInfo}>{children}</AdminShell>
       </ToastProvider>
