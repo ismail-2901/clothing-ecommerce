@@ -1,8 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
-import { Filter } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 type CategoryFilterOption = {
   id: string;
@@ -12,7 +11,7 @@ type CategoryFilterOption = {
 };
 
 export function AdminCategoryFilter({
-  categories,
+  categories
 }: {
   categories: CategoryFilterOption[];
 }) {
@@ -22,7 +21,6 @@ export function AdminCategoryFilter({
   const [isPending, startTransition] = useTransition();
 
   const currentCategory = searchParams.get("category") || "";
-
   const topLevel = categories.filter((c) => !c.parentId);
 
   function handleChange(value: string) {
@@ -39,27 +37,25 @@ export function AdminCategoryFilter({
   }
 
   return (
-    <div className="relative flex items-center">
-      <select
-        id="admin-category-filter"
-        value={currentCategory}
-        onChange={(e) => handleChange(e.target.value)}
-        disabled={isPending}
-        className="h-11 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted/20 focus-visible:outline-none"
-        aria-label="Filter by category"
-      >
-        <option value="">All Categories</option>
-        {topLevel.map((cat) => (
-          <optgroup key={cat.id} label={cat.name}>
-            <option value={cat.id}>{cat.name} (All)</option>
-            {cat.children?.map((sub) => (
-              <option key={sub.id} value={sub.id}>
-                &nbsp;&nbsp;↳ {sub.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </div>
+    <select
+      id="admin-category-filter"
+      value={currentCategory}
+      onChange={(e) => handleChange(e.target.value)}
+      disabled={isPending}
+      aria-label="Filter by category"
+      className="h-12 w-full rounded-md border border-border-strong bg-surface px-3.5 text-base text-foreground transition-colors hover:border-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:opacity-60 sm:w-auto sm:min-w-[180px] cursor-pointer"
+    >
+      <option value="">All Categories</option>
+      {topLevel.map((cat) => (
+        <optgroup key={cat.id} label={cat.name}>
+          <option value={cat.id}>{cat.name} (All)</option>
+          {cat.children?.map((sub) => (
+            <option key={sub.id} value={sub.id}>
+              — {sub.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
   );
 }

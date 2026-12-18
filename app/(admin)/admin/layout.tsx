@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { getServerUser } from "@/lib/auth/server";
 import { AdminLockScreen } from "@/components/admin/admin-lock-screen";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { ToastProvider } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
   title: "Admin Dashboard – Elaris",
@@ -42,7 +43,9 @@ export default async function AdminLayout({
         className="min-h-screen bg-background text-foreground"
         style={{ colorScheme: "light" }}
       >
-        <AdminLockScreen />
+        <ToastProvider>
+          <AdminLockScreen />
+        </ToastProvider>
       </div>
     );
   }
@@ -59,7 +62,9 @@ export default async function AdminLayout({
       className="min-h-screen bg-background text-foreground"
       style={{ colorScheme: "light" }}
     >
-      <AdminShell user={userInfo}>{children}</AdminShell>
+      <ToastProvider>
+        <AdminShell user={userInfo}>{children}</AdminShell>
+      </ToastProvider>
     </div>
   );
 }

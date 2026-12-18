@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bell,
+  CheckCheck,
   CheckCircle2,
-  Package,
-  ShoppingBag,
-  ShieldAlert,
-  Star,
   ExternalLink,
-  CheckCheck
+  Package,
+  ShieldAlert,
+  ShoppingBag,
+  Star
 } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
 
 export type AdminNotificationItem = {
   id: string;
@@ -25,52 +26,73 @@ export type AdminNotificationItem = {
   createdAt: string;
 };
 
+function NotificationIcon({ type }: { type: AdminNotificationItem["type"] }) {
+  const tone =
+    type === "ORDER"
+      ? "bg-accent/12 text-accent"
+      : type === "STOCK"
+        ? "bg-warning/12 text-warning"
+        : type === "SECURITY"
+          ? "bg-danger/12 text-danger"
+          : "bg-muted text-foreground";
+  const Icon =
+    type === "ORDER"
+      ? ShoppingBag
+      : type === "STOCK"
+        ? Package
+        : type === "SECURITY"
+          ? ShieldAlert
+          : type === "REVIEW"
+            ? Star
+            : Bell;
+
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+        tone
+      )}
+    >
+      <Icon size={15} />
+    </span>
+  );
+}
+
 export function AdminNotificationBell() {
   const router = useRouter();
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
-  const [hasNewPulse, setHasNewPulse] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const fetchNotifications = useCallback(async () => {
-    // Skip fetching if tab is hidden
     if (typeof document !== "undefined" && document.visibilityState === "hidden") {
       return;
     }
-
     try {
       const res = await fetch("/api/admin/notifications");
       if (!res.ok) return;
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as {
+        unreadCount?: number;
+        notifications?: AdminNotificationItem[];
+      } | null;
+      if (!data) return;
+
       const count = typeof data.unreadCount === "number" ? data.unreadCount : 0;
-      const list: AdminNotificationItem[] = Array.isArray(data.notifications)
-        ? data.notifications
-        : [];
-
+      const list = Array.isArray(data.notifications) ? data.notifications : [];
       setNotifications(list.slice(0, 6));
-
-      setUnreadCount((prev) => {
-        if (count > prev && prev !== 0) {
-          setHasNewPulse(true);
-          setTimeout(() => setHasNewPulse(false), 3000);
-        }
-        return count;
-      });
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("admin-notification-count", { detail: { unreadCount: count } })
-        );
-      }
+      setUnreadCount(count);
+      window.dispatchEvent(
+        new CustomEvent("admin-notification-count", { detail: { unreadCount: count } })
+      );
     } catch {
-      // Silent error in background polling
+      // Background polling ignores transient errors
     }
   }, []);
 
-  // Polling setup with tab visibility pause and cleanup
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -78,59 +100,49 @@ export function AdminNotificationBell() {
     };
     void load();
 
-    const intervalId = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchNotifications();
-      }
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchNotifications();
     }, 30_000);
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void fetchNotifications();
-      }
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void fetchNotifications();
     };
-
-    const handleManualRefresh = () => {
+    const onRefresh = () => {
       void fetchNotifications();
     };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("admin-notifications-refresh", handleManualRefresh);
-
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("admin-notifications-refresh", onRefresh);
     return () => {
       active = false;
-      clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("admin-notifications-refresh", handleManualRefresh);
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("admin-notifications-refresh", onRefresh);
     };
   }, [fetchNotifications]);
 
-  // Click outside and Escape key handler
   useEffect(() => {
     if (!isOpen) return;
-
-    function handleClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+    function onOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
         setIsOpen(false);
+        triggerRef.current?.focus();
       }
     }
-
-    document.addEventListener("mousedown", handleClickOutside);
-    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", onOutside);
+    window.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("keydown", onKey);
     };
   }, [isOpen]);
 
-  const handleMarkAllRead = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  async function handleMarkAllRead() {
     setIsMarkingAll(true);
     try {
       const res = await fetch("/api/admin/notifications", {
@@ -145,143 +157,97 @@ export function AdminNotificationBell() {
           new CustomEvent("admin-notification-count", { detail: { unreadCount: 0 } })
         );
       }
-    } catch (err) {
-      console.error("Failed to mark all as read:", err);
     } finally {
       setIsMarkingAll(false);
     }
-  };
+  }
 
-  const handleItemClick = async (notif: AdminNotificationItem) => {
+  async function handleItemClick(item: AdminNotificationItem) {
     setIsOpen(false);
-    if (!notif.read) {
+    if (!item.read) {
       try {
         await fetch("/api/admin/notifications", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: notif.id })
+          body: JSON.stringify({ id: item.id })
         });
-        setUnreadCount((prev) => Math.max(0, prev - 1));
+        const nextCount = Math.max(0, unreadCount - 1);
+        setUnreadCount(nextCount);
         setNotifications((prev) =>
-          prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+          prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
         );
         window.dispatchEvent(
           new CustomEvent("admin-notification-count", {
-            detail: { unreadCount: Math.max(0, unreadCount - 1) }
+            detail: { unreadCount: nextCount }
           })
         );
       } catch {
-        // Continue to navigation even if mark-as-read fails
+        // Proceed with navigation
       }
     }
-    router.push(notif.link || "/admin/notifications");
-  };
-
-  const getNotificationIcon = (type: AdminNotificationItem["type"]) => {
-    switch (type) {
-      case "ORDER":
-        return (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-600 shrink-0">
-            <ShoppingBag size={14} />
-          </div>
-        );
-      case "STOCK":
-        return (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-50 text-amber-600 shrink-0">
-            <Package size={14} />
-          </div>
-        );
-      case "SECURITY":
-        return (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600 shrink-0">
-            <ShieldAlert size={14} />
-          </div>
-        );
-      case "REVIEW":
-        return (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-purple-50 text-purple-600 shrink-0">
-            <Star size={14} />
-          </div>
-        );
-      default:
-        return (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-stone-100 text-stone-600 shrink-0">
-            <Bell size={14} />
-          </div>
-        );
-    }
-  };
+    router.push(item.link || "/admin/notifications");
+  }
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      {/* Notification Bell Button */}
+    <div ref={dropdownRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-transparent hover:border-border hover:bg-stone-100 text-muted-foreground hover:text-foreground transition-all active:scale-95 cursor-pointer"
-        aria-label="Notifications"
+        onClick={() => setIsOpen((v) => !v)}
+        aria-label={
+          unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"
+        }
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        title={unreadCount > 0 ? `${unreadCount} unread notification(s)` : "Notifications"}
+        className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted cursor-pointer"
       >
-        <Bell
-          size={18}
-          className={`transition-transform ${hasNewPulse ? "animate-bounce text-foreground" : ""}`}
-        />
+        <Bell size={18} aria-hidden="true" />
         {unreadCount > 0 && (
-          <span
-            className={`absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs ring-2 ring-background transition-transform ${
-              hasNewPulse ? "scale-125" : "scale-100"
-            }`}
-          >
+          <span className="tabular absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-accent-foreground">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </button>
 
-      {/* Modernized Notification Popover Dropdown */}
       {isOpen && (
         <div
           role="dialog"
           aria-label="Admin notifications panel"
-          className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-xl border border-border bg-white shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          className="glass-strong absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-[var(--radius-lg)] text-foreground"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-stone-50/70">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-foreground">
                 Notifications
-              </h3>
+              </h2>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                  {unreadCount} new
+                <span className="tabular rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                  {unreadCount}
                 </span>
               )}
             </div>
-
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={isMarkingAll}
-                className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 cursor-pointer"
               >
-                <CheckCheck size={13} />
-                <span>{isMarkingAll ? "Marking..." : "Mark all read"}</span>
+                <CheckCheck size={13} aria-hidden="true" />
+                <span>{isMarkingAll ? "Marking..." : "Mark all"}</span>
               </button>
             )}
           </div>
 
-          {/* Notification List */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-border/60">
+          <div className="max-h-80 divide-y divide-border overflow-y-auto">
             {notifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-8 text-center">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 mb-2">
-                  <CheckCircle2 size={20} />
-                </div>
-                <p className="text-xs font-bold text-foreground">All caught up</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  No new operational notifications at this time.
+                <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-success/12 text-success">
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-foreground">All caught up</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  No new operational alerts right now.
                 </p>
               </div>
             ) : (
@@ -290,41 +256,49 @@ export function AdminNotificationBell() {
                   key={item.id}
                   type="button"
                   onClick={() => handleItemClick(item)}
-                  className={`w-full flex items-start gap-3 p-3 text-left transition-colors hover:bg-stone-50 ${
-                    !item.read ? "bg-blue-50/25" : ""
-                  }`}
+                  className={cn(
+                    "flex w-full items-start gap-3 p-3.5 text-left transition-colors hover:bg-muted/60 cursor-pointer",
+                    !item.read && "bg-accent/5"
+                  )}
                 >
-                  {getNotificationIcon(item.type)}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className={`text-xs truncate ${!item.read ? "font-bold text-foreground" : "font-medium text-stone-700"}`}>
+                  <NotificationIcon type={item.type} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "truncate text-xs text-foreground",
+                          !item.read ? "font-semibold" : "font-medium"
+                        )}
+                      >
                         {item.title}
-                      </p>
+                      </span>
                       {!item.read && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" />
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-full bg-accent"
+                        />
                       )}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+                    </span>
+                    <span className="mt-0.5 line-clamp-1 block text-xs text-muted-foreground">
                       {item.description}
-                    </p>
-                    <span className="text-[10px] text-stone-400 mt-1 block">
+                    </span>
+                    <span className="tabular mt-1 block text-[11px] text-muted-foreground">
                       {item.time}
                     </span>
-                  </div>
+                  </span>
                 </button>
               ))
             )}
           </div>
 
-          {/* Footer */}
-          <div className="border-t border-border/80 bg-stone-50/50 p-2 text-center">
+          <div className="border-t border-border p-2">
             <Link
               href="/admin/notifications"
               onClick={() => setIsOpen(false)}
-              className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 text-xs font-semibold text-foreground hover:bg-stone-100 rounded-lg transition-colors"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-sm)] text-xs font-semibold text-foreground transition-colors hover:bg-muted"
             >
               <span>View all notifications</span>
-              <ExternalLink size={12} className="text-muted-foreground" />
+              <ExternalLink size={13} aria-hidden="true" className="text-muted-foreground" />
             </Link>
           </div>
         </div>
@@ -334,28 +308,23 @@ export function AdminNotificationBell() {
 }
 
 export function AdminNotificationNavBadge() {
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    // NavBadge listens to CustomEvent dispatched by AdminNotificationBell — zero duplicate API calls
-    const handleCount = (e: Event) => {
-      const customEvent = e as CustomEvent<{ unreadCount: number }>;
+    const handleCount = (event: Event) => {
+      const customEvent = event as CustomEvent<{ unreadCount: number }>;
       if (typeof customEvent.detail?.unreadCount === "number") {
         setUnreadCount(customEvent.detail.unreadCount);
       }
     };
-
     window.addEventListener("admin-notification-count", handleCount);
-
-    return () => {
-      window.removeEventListener("admin-notification-count", handleCount);
-    };
+    return () => window.removeEventListener("admin-notification-count", handleCount);
   }, []);
 
   if (unreadCount <= 0) return null;
 
   return (
-    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white px-1 shadow-xs">
+    <span className="tabular flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-semibold text-accent-foreground">
       {unreadCount > 99 ? "99+" : unreadCount}
     </span>
   );

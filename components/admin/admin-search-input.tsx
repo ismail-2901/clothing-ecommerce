@@ -1,8 +1,8 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { useTransition, useState } from "react";
 
 export function AdminSearchInput({ placeholder = "Search..." }: { placeholder?: string }) {
   const router = useRouter();
@@ -38,19 +38,20 @@ export function AdminSearchInput({ placeholder = "Search..." }: { placeholder?: 
         e.preventDefault();
         handleSearch(value);
       }}
-      className="mt-6 flex items-center gap-2 rounded-md border border-border bg-background px-4"
+      className="flex min-h-[44px] w-full items-center gap-2 rounded-full border border-border-strong bg-surface px-4 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background"
     >
       <Search
         size={16}
-        className={`shrink-0 ${isPending ? "animate-pulse text-foreground" : "text-muted-foreground"}`}
+        aria-hidden="true"
+        className={isPending ? "shrink-0 animate-pulse text-foreground" : "shrink-0 text-muted-foreground"}
       />
       <input
         type="text"
-        aria-label={placeholder || "Search"}
+        aria-label={placeholder}
         placeholder={placeholder}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        className="h-11 min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
       />
       {value && (
         <button
@@ -60,9 +61,9 @@ export function AdminSearchInput({ placeholder = "Search..." }: { placeholder?: 
             setValue("");
             handleSearch("");
           }}
-          className="p-1 text-muted-foreground hover:text-foreground"
+          className="flex h-11 w-11 -mr-2 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
         >
-          <X size={14} />
+          <X size={15} aria-hidden="true" />
         </button>
       )}
     </form>
