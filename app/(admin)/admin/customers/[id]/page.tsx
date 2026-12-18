@@ -122,7 +122,7 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
                 {customer.addresses.map((addr) => (
                   <li key={addr.id} className="rounded-[var(--radius-sm)] border border-border bg-muted/40 p-3 space-y-0.5">
                     <p className="font-semibold text-foreground">
-                      {addr.recipientName} {addr.isDefault ? "(Default)" : ""}
+                      {addr.name} {addr.isDefault ? "(Default)" : ""}
                     </p>
                     <p className="text-muted-foreground">
                       {[addr.line1, addr.line2, addr.city, addr.postalCode].filter(Boolean).join(", ")}
