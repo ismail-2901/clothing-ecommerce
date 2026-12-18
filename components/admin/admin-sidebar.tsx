@@ -371,6 +371,8 @@ export function AdminMobileNav({ user }: { user: UserInfo }) {
 
   const drawerContent = (
     <div
+      data-theme="light"
+      style={{ colorScheme: "light" }}
       className={`fixed inset-0 z-[9999] lg:hidden transition-[visibility] duration-300 ${
         open ? "visible pointer-events-auto" : "invisible pointer-events-none"
       }`}
