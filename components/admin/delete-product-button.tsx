@@ -3,61 +3,105 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
+import { useToast } from "@/components/ui/toast";
 
 export function DeleteProductButton({
   productId,
   productName,
-  redirectTo,
+  redirectTo
 }: {
   productId: string;
   productName: string;
   redirectTo?: string;
 }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleDelete() {
     setLoading(true);
-    await fetch(`/api/admin/products/${productId}`, { method: "DELETE" });
-    setLoading(false);
-    setConfirming(false);
-    if (redirectTo) {
-      router.push(redirectTo);
-    } else {
-      router.refresh();
+    try {
+      const res = await fetch(`/api/admin/products/${productId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        toast({
+          title: "Delete failed",
+          description: err?.error ?? "Unable to delete this product.",
+          tone: "danger"
+        });
+        return;
+      }
+      setOpen(false);
+      toast({
+        title: "Product deleted",
+        description: `${productName} was moved to trash.`,
+        tone: "success"
+      });
+      if (redirectTo) {
+        router.push(redirectTo);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      toast({
+        title: "Network error",
+        description: "Unable to delete product right now.",
+        tone: "danger"
+      });
+    } finally {
+      setLoading(false);
     }
   }
 
-  if (confirming) {
-    return (
-      <div className="flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1">
-        <span className="text-xs text-danger font-medium whitespace-nowrap">Delete?</span>
-        <button
-          onClick={handleDelete}
-          disabled={loading}
-          className="rounded bg-danger px-2 py-0.5 text-xs font-semibold text-white hover:bg-danger/80 disabled:opacity-60"
-        >
-          {loading ? "…" : "Yes"}
-        </button>
-        <button
-          onClick={() => setConfirming(false)}
-          className="rounded border border-border px-2 py-0.5 text-xs hover:bg-muted"
-        >
-          No
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <button
-      onClick={() => setConfirming(true)}
-      aria-label={`Delete ${productName}`}
-      title={`Delete ${productName}`}
-      className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:border-danger/40 hover:text-danger"
-    >
-      <Trash2 size={14} />
-    </button>
+    <>
+      <IconButton
+        label={`Delete ${productName}`}
+        variant="outline"
+        onClick={() => setOpen(true)}
+        className="text-muted-foreground hover:border-danger/40 hover:text-danger"
+      >
+        <Trash2 size={16} aria-hidden="true" />
+      </IconButton>
+
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && !loading) setOpen(false);
+        }}
+        title="Delete product?"
+        description={`"${productName}" will be hidden from the storefront immediately.`}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={loading}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="md"
+              loading={loading}
+              onClick={handleDelete}
+            >
+              Delete Product
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Soft-deleted products preserve historical order records and can be restored in the database if needed.
+        </p>
+      </Dialog>
+    </>
   );
 }
