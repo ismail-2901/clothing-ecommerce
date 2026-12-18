@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight, Feather, ShieldCheck, Sparkles } from "lucide-react";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { storePolicies } from "@/config/store";
+import { formatMoney } from "@/lib/utils/money";
 
 export const metadata: Metadata = {
   title: "About Elaris – Wear Your Story",
@@ -10,80 +15,133 @@ export const metadata: Metadata = {
   }
 };
 
+const VALUES = [
+  {
+    icon: Feather,
+    heading: "Responsible materials",
+    body: "We source organic combed cotton, breathable linen weaves, and durable blends selected for longevity, drape, and warm-climate comfort."
+  },
+  {
+    icon: Sparkles,
+    heading: "Direct to you",
+    body: "No department store markups and no middlemen. We design, refine patterns, and ship directly from our Dhaka studio to your door."
+  },
+  {
+    icon: ShieldCheck,
+    heading: "Made to last",
+    body: `Reinforced seams, colourfast dyes, and pre-washed finishes backed by a ${storePolicies.returns.days}-day return and size-exchange guarantee.`
+  }
+];
+
 export default function AboutPage() {
+  const pillars = [
+    { label: "Founded in Dhaka", value: "2023" },
+    { label: "Easy return window", value: `${storePolicies.returns.days} Days` },
+    {
+      label: "Free delivery from",
+      value: formatMoney(storePolicies.shipping.freeThreshold * 100)
+    }
+  ];
+
   return (
-    <div className="container-shell max-w-3xl py-12 space-y-16">
-      {/* Hero */}
-      <div>
+    <div className="container-shell max-w-4xl space-y-12 py-8 sm:py-12">
+      <header className="space-y-4 border-b border-border pb-8">
+        <Breadcrumbs
+          items={[{ label: "Home", href: "/" }, { label: "About" }]}
+          className="text-xs"
+        />
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          Brand
+          The Atelier
         </p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+        <h1 className="font-display text-[2.25rem] font-normal leading-[1.06] tracking-[-0.02em] text-foreground sm:text-5xl">
           More Than Clothing. Wear Your Story.
         </h1>
-        <p className="mt-5 text-sm leading-7 text-muted-foreground max-w-xl">
-          Elaris was founded on a single belief: that everyday clothing should feel intentional.
-          Not fast. Not disposable. Each piece in the collection is designed to earn a place in
-          your wardrobe for years — not seasons.
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Elaris was founded on a quiet conviction: everyday garments should feel
+          intentional. Not fast, not disposable. Each silhouette is cut to earn a
+          permanent place in your wardrobe across years, not seasons.
         </p>
-      </div>
+      </header>
 
-      {/* Values */}
-      <div className="grid gap-8 sm:grid-cols-3">
-        {[
-          {
-            heading: "Responsible materials",
-            body:
-              "We source organic combed cotton, recycled polyester blends, and natural linens. Every fabric choice is made with its full lifecycle in mind."
-          },
-          {
-            heading: "Direct to you",
-            body:
-              "No department store markups. No middlemen. We design, produce, and ship directly — so you get more quality for every taka you spend."
-          },
-          {
-            heading: "Made to last",
-            body:
-              "Reinforced seams, colourfast dyes, and pre-washed finishes. We back every item with a 14-day return window because we're confident in what we make."
-          }
-        ].map((v) => (
-          <div key={v.heading}>
-            <h2 className="font-semibold text-sm text-foreground">{v.heading}</h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">{v.body}</p>
+      <section aria-label="Studio commitments" className="grid gap-4 sm:grid-cols-3">
+        {pillars.map((pillar) => (
+          <div
+            key={pillar.label}
+            className="rounded-[var(--radius-lg)] border border-border bg-surface p-5"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {pillar.label}
+            </p>
+            <p className="tabular font-display mt-2 text-3xl text-foreground">
+              {pillar.value}
+            </p>
           </div>
         ))}
-      </div>
+      </section>
 
-      {/* Story */}
-      <div className="border-t border-border pt-12 space-y-4">
-        <h2 className="text-xl font-semibold">The story</h2>
+      <section aria-labelledby="values-heading" className="space-y-5">
+        <h2
+          id="values-heading"
+          className="font-display text-[1.75rem] font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-3xl"
+        >
+          What Guides Every Cut
+        </h2>
+        <div className="grid gap-5 sm:grid-cols-3">
+          {VALUES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <article
+                key={item.heading}
+                className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-6"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-accent">
+                  <Icon size={18} aria-hidden="true" />
+                </div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {item.heading}
+                </h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {item.body}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="story-heading"
+        className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-8"
+      >
+        <h2
+          id="story-heading"
+          className="font-display text-[1.75rem] font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-3xl"
+        >
+          The Story
+        </h2>
         <p className="text-sm leading-7 text-muted-foreground">
-          Elaris started in Dhaka in 2023, born out of frustration with a market flooded by
-          trend-chasing fast fashion and a lack of thoughtfully made basics. Our founder — a
-          long-time textile professional — wanted to prove that a small, focused brand could
-          compete on quality rather than volume.
+          Elaris started in Dhaka in 2023 out of frustration with a market split between
+          trend-chasing fast fashion and uninspired basics. Our founding textile team set
+          out to prove that a focused, single-brand house can compete on fabric handfeel,
+          fit precision, and transparent pricing rather than volume.
         </p>
         <p className="text-sm leading-7 text-muted-foreground">
-          Today we offer a tight, curated collection of essentials: shirts, trousers, outerwear,
-          and accessories. The range grows slowly and deliberately. We never add a piece unless
-          it genuinely earns its place.
+          Today our collection spans tailored shirts, breathable dresses, structured
+          trousers, and understated accessories. Every release expands deliberately—we never
+          add a garment unless it genuinely elevates the wardrobe.
         </p>
-      </div>
+      </section>
 
-      {/* CTA strip */}
-      <div className="border-t border-border pt-10 flex flex-wrap gap-4 text-sm">
-        <Link
-          href="/shop"
-          className="inline-flex h-11 items-center rounded-md bg-foreground px-6 text-sm font-semibold text-background hover:bg-foreground/90 transition-colors"
-        >
-          Shop the collection
-        </Link>
-        <Link
-          href="/contact"
-          className="inline-flex h-11 items-center rounded-md border border-border px-6 text-sm font-semibold hover:bg-muted transition-colors"
-        >
-          Get in touch
-        </Link>
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-8">
+        <Button asChild variant="primary" size="lg">
+          <Link href="/shop">
+            <span>Shop the collection</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="lg">
+          <Link href="/contact">Get in touch</Link>
+        </Button>
       </div>
     </div>
   );

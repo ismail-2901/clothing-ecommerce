@@ -1,6 +1,10 @@
-import { returnPolicy } from "@/features/content/policies";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight, Clock, RotateCcw, ShieldAlert } from "lucide-react";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { storePolicies } from "@/config/store";
+import { returnPolicy } from "@/features/content/policies";
 
 export const metadata: Metadata = {
   title: "Returns & Refunds – Elaris",
@@ -11,38 +15,112 @@ export const metadata: Metadata = {
 };
 
 export default function ReturnsPage() {
-  return (
-    <div className="container-shell max-w-3xl py-12">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-        Help
-      </p>
-      <h1 className="mt-2 text-4xl font-semibold">{returnPolicy.title}</h1>
+  const guarantees = [
+    {
+      icon: RotateCcw,
+      label: "Return Window",
+      value: `${storePolicies.returns.days} Days`,
+      note: "From date of delivery"
+    },
+    {
+      icon: Clock,
+      label: "Refund Processing",
+      value: storePolicies.returns.refundDays,
+      note: "After studio inspection"
+    },
+    {
+      icon: ShieldAlert,
+      label: "Defective Items",
+      value: `Within ${storePolicies.returns.defectiveHours}h`,
+      note: "Priority replacement & pickup"
+    }
+  ];
 
-      <div className="mt-8 grid gap-8">
-        {returnPolicy.sections.map((section) => (
-          <section key={section.heading}>
-            <h2 className="font-semibold">{section.heading}</h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">{section.body}</p>
+  return (
+    <div className="container-shell max-w-4xl space-y-10 py-8 sm:py-12">
+      <header className="space-y-3 border-b border-border pb-6">
+        <Breadcrumbs
+          items={[{ label: "Home", href: "/" }, { label: "Returns & Refunds" }]}
+          className="text-xs"
+        />
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          Exchanges &amp; Care
+        </p>
+        <h1 className="font-display text-[2.25rem] font-normal leading-[1.06] tracking-[-0.02em] text-foreground sm:text-5xl">
+          {returnPolicy.title}
+        </h1>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Every Elaris garment includes a {storePolicies.returns.days}-day return and
+          size-exchange window so you can shop with complete confidence.
+        </p>
+      </header>
+
+      <section aria-label="Return policy highlights" className="grid gap-4 sm:grid-cols-3">
+        {guarantees.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.label}
+              className="space-y-1.5 rounded-[var(--radius-lg)] border border-border bg-surface p-5"
+            >
+              <Icon size={18} aria-hidden="true" className="text-accent" />
+              <p className="pt-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                {item.label}
+              </p>
+              <p className="tabular font-display text-2xl text-foreground">
+                {item.value}
+              </p>
+              <p className="text-xs text-muted-foreground">{item.note}</p>
+            </div>
+          );
+        })}
+      </section>
+
+      <div className="grid gap-5">
+        {returnPolicy.sections.map((section, index) => (
+          <section
+            key={section.heading}
+            className="space-y-2 rounded-[var(--radius-lg)] border border-border bg-surface p-6"
+          >
+            <p className="tabular text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+              0{index + 1}
+            </p>
+            <h2 className="text-base font-semibold text-foreground">
+              {section.heading}
+            </h2>
+            <p className="text-sm leading-7 text-muted-foreground">{section.body}</p>
           </section>
         ))}
       </div>
 
-      <div className="mt-10 rounded-lg border border-border bg-muted/40 p-5">
-        <p className="text-sm font-semibold">Start a return</p>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          Signed-in customers can start a return directly from Account → Orders.
-        </p>
-        <Link
-          href="/account/orders"
-          className="mt-3 inline-flex h-10 items-center rounded-md bg-foreground px-5 text-sm font-semibold text-background hover:bg-zinc-800 transition"
-        >
-          Go to my orders
-        </Link>
-      </div>
+      <section
+        aria-labelledby="start-return-heading"
+        className="flex flex-col justify-between gap-5 rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:flex-row sm:items-center sm:p-7"
+      >
+        <div className="space-y-1.5">
+          <h2 id="start-return-heading" className="text-base font-semibold text-foreground">
+            Ready to start a return?
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Signed-in customers can request a return or size exchange directly from
+            Account → Orders.
+          </p>
+        </div>
+        <Button asChild variant="primary" size="md" className="shrink-0">
+          <Link href="/account/orders">
+            <span>Go to my orders</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        </Button>
+      </section>
 
-      <div className="mt-8 flex flex-wrap gap-4 text-sm">
-        <Link href="/faq" className="font-semibold underline underline-offset-4">View FAQ</Link>
-        <Link href="/contact" className="font-semibold underline underline-offset-4">Contact support</Link>
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
+        <Button asChild variant="outline" size="md">
+          <Link href="/faq">View FAQ</Link>
+        </Button>
+        <Button asChild variant="ghost" size="md">
+          <Link href="/contact">Contact support</Link>
+        </Button>
       </div>
     </div>
   );

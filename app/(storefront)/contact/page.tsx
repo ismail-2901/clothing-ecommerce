@@ -1,131 +1,313 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import Link from "next/link";
+import { CheckCircle2, Clock, Mail, MapPin, Phone } from "lucide-react";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/components/ui/toast";
+import { storeConfig } from "@/config/store";
+
+type FormValues = {
+  name: string;
+  email: string;
+  message: string;
+};
+
+type FieldErrors = Partial<Record<keyof FormValues, string>>;
+
+function validateContactForm(values: FormValues): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!values.name.trim()) {
+    errors.name = "Please enter your full name.";
+  } else if (values.name.trim().length > 100) {
+    errors.name = "Name must be 100 characters or fewer.";
+  }
+
+  const emailTrimmed = values.email.trim();
+  if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+    errors.email = "Please enter a valid email address.";
+  }
+
+  const messageTrimmed = values.message.trim();
+  if (messageTrimmed.length < 10) {
+    errors.message = "Please enter at least 10 characters so our team can assist.";
+  } else if (messageTrimmed.length > 5000) {
+    errors.message = "Message must be 5,000 characters or fewer.";
+  }
+
+  return errors;
+}
 
 export default function ContactPage() {
-  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const { toast } = useToast();
+  const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [form, setForm] = useState<FormValues>({
+    name: "",
+    email: "",
+    message: ""
+  });
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function updateField<K extends keyof FormValues>(key: K, value: string) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
+    if (serverError) {
+      setServerError(null);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validationErrors = validateContactForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      return;
+    }
+
+    setFieldErrors({});
+    setServerError(null);
     setStatus("loading");
-    setError(null);
+
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form)
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          message: form.message.trim()
+        })
       });
-      const data = await res.json() as { ok?: boolean; error?: string };
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+
       if (!res.ok || !data.ok) {
-        setError(data.error ?? "Something went wrong. Please try again.");
-        setStatus("error");
-      } else {
-        setStatus("success");
+        const msg = data.error ?? "Unable to send your message. Please try again.";
+        setServerError(msg);
+        setStatus("idle");
+        toast({
+          title: "Message could not be sent",
+          description: msg,
+          tone: "danger"
+        });
+        return;
       }
+
+      setStatus("success");
+      toast({
+        title: "Message sent",
+        description: "Our client services team will reply within 24 hours.",
+        tone: "success"
+      });
     } catch {
-      setError("Network error. Please try again.");
-      setStatus("error");
+      const msg = "Network error while sending your message. Please try again.";
+      setServerError(msg);
+      setStatus("idle");
+      toast({
+        title: "Network error",
+        description: msg,
+        tone: "danger"
+      });
     }
   }
 
   return (
-    <div className="container-shell grid gap-8 py-12 md:grid-cols-[0.8fr_1.2fr]">
-      <div>
+    <div className="container-shell max-w-5xl space-y-10 py-8 sm:py-12">
+      <header className="space-y-3 border-b border-border pb-6">
+        <Breadcrumbs
+          items={[{ label: "Home", href: "/" }, { label: "Contact" }]}
+          className="text-xs"
+        />
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          Contact
+          Client Services
         </p>
-        <h1 className="mt-2 text-4xl font-semibold">Customer support</h1>
-        <p className="mt-5 text-sm leading-7 text-muted-foreground">
-          We&rsquo;re here to help. Send us a message and we&rsquo;ll respond within 24 hours.
+        <h1 className="font-display text-[2.25rem] font-normal leading-[1.06] tracking-[-0.02em] text-foreground sm:text-5xl">
+          Customer Support
+        </h1>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Questions on sizing, fabric care, delivery, or an existing order? Send us a note
+          and our Dhaka studio team will respond within 24 hours.
         </p>
-        <dl className="mt-8 space-y-4 text-sm text-muted-foreground">
-          <div>
-            <dt className="font-semibold text-foreground">Email</dt>
-            <dd>support@elarisstore.com</dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-foreground">Hours</dt>
-            <dd>Sunday – Thursday, 9 AM – 6 PM (BST)</dd>
-          </div>
-        </dl>
-      </div>
+      </header>
 
-      {status === "success" ? (
-        <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-border p-12 text-center">
-          <CheckCircle2 size={36} className="text-emerald-600" />
-          <h2 className="text-xl font-semibold">Message sent!</h2>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Thank you for reaching out. We&rsquo;ll get back to you within 24 hours.
-          </p>
-          <button
-            type="button"
-            onClick={() => { setStatus("idle"); setForm({ name: "", email: "", message: "" }); }}
-            className="mt-2 text-xs font-semibold underline underline-offset-4 hover:text-foreground"
+      <div className="grid items-start gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+        <aside aria-label="Contact details" className="space-y-5">
+          <div className="space-y-5 rounded-[var(--radius-lg)] border border-border bg-surface p-6">
+            <h2 className="font-display text-[1.75rem] font-normal leading-tight text-foreground">
+              Direct Channels
+            </h2>
+            <ul className="space-y-4 text-sm">
+              <li className="flex items-start gap-3">
+                <Mail size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                <div>
+                  <p className="font-semibold text-foreground">Email</p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    <a
+                      href={`mailto:${storeConfig.contact.email}`}
+                      className="inline-flex min-h-[44px] items-center underline underline-offset-4 hover:text-foreground"
+                    >
+                      {storeConfig.contact.email}
+                    </a>
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <Phone size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                <div>
+                  <p className="font-semibold text-foreground">Phone</p>
+                  <p className="tabular mt-0.5 text-muted-foreground">
+                    <a
+                      href={`tel:${storeConfig.contact.phone}`}
+                      className="inline-flex min-h-[44px] items-center underline underline-offset-4 hover:text-foreground"
+                    >
+                      {storeConfig.contact.phone}
+                    </a>
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <MapPin size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                <div>
+                  <p className="font-semibold text-foreground">Studio Address</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {storeConfig.contact.address}
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <Clock size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+                <div>
+                  <p className="font-semibold text-foreground">Support Hours</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Sunday – Thursday, 9:00 AM – 6:00 PM (BST)
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex flex-wrap gap-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 text-sm">
+            <Link
+              href="/track"
+              className="inline-flex min-h-[44px] items-center font-medium text-foreground underline underline-offset-4 hover:text-accent"
+            >
+              Track an order
+            </Link>
+            <span aria-hidden="true" className="flex items-center text-muted-foreground">
+              ·
+            </span>
+            <Link
+              href="/faq"
+              className="inline-flex min-h-[44px] items-center font-medium text-foreground underline underline-offset-4 hover:text-accent"
+            >
+              Read FAQ
+            </Link>
+          </div>
+        </aside>
+
+        {status === "success" ? (
+          <section
+            aria-label="Contact confirmation"
+            className="flex flex-col items-center justify-center gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-10 text-center"
           >
-            Send another message
-          </button>
-        </div>
-      ) : (
-        <form
-          className="grid gap-4 rounded-lg border border-border p-6"
-          onSubmit={handleSubmit}
-        >
-          <div className="grid gap-1.5">
-            <label htmlFor="contact-name" className="text-xs font-semibold text-foreground">
-              Full name <span className="text-red-500">*</span>
-            </label>
-            <input
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-success">
+              <CheckCircle2 size={24} aria-hidden="true" />
+            </div>
+            <h2 className="font-display text-[1.75rem] leading-tight text-foreground">
+              Message sent
+            </h2>
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              Thank you for contacting Elaris. Our team will review your inquiry and
+              respond within 24 hours.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => {
+                setStatus("idle");
+                setForm({ name: "", email: "", message: "" });
+              }}
+            >
+              Send another message
+            </Button>
+          </section>
+        ) : (
+          <form
+            noValidate
+            onSubmit={(e) => void handleSubmit(e)}
+            className="space-y-5 rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-8"
+          >
+            <div className="space-y-1 border-b border-border pb-4">
+              <h2 className="font-display text-[1.75rem] font-normal leading-tight text-foreground">
+                Send a Message
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                All fields are required so we can reply accurately.
+              </p>
+            </div>
+
+            <Input
               id="contact-name"
-              required
-              className="h-11 rounded-md border border-border px-3 text-sm focus:border-foreground focus:outline-none"
+              label="Full name"
+              type="text"
+              autoComplete="name"
               placeholder="Aisha Rahman"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => updateField("name", e.target.value)}
+              error={fieldErrors.name}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <label htmlFor="contact-email" className="text-xs font-semibold text-foreground">
-              Email address <span className="text-red-500">*</span>
-            </label>
-            <input
+
+            <Input
               id="contact-email"
+              label="Email address"
               type="email"
-              required
-              className="h-11 rounded-md border border-border px-3 text-sm focus:border-foreground focus:outline-none"
+              autoComplete="email"
               placeholder="your.name@email.com"
               value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              onChange={(e) => updateField("email", e.target.value)}
+              error={fieldErrors.email}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <label htmlFor="contact-message" className="text-xs font-semibold text-foreground">
-              Message <span className="text-red-500">*</span>
-            </label>
-            <textarea
+
+            <Textarea
               id="contact-message"
-              required
-              minLength={10}
-              className="min-h-32 rounded-md border border-border p-3 text-sm focus:border-foreground focus:outline-none resize-y"
-              placeholder="Describe your question or issue…"
+              label="Message"
+              placeholder="Describe your question, sizing inquiry, or order reference…"
+              hint="Minimum 10 characters"
               value={form.message}
-              onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
+              onChange={(e) => updateField("message", e.target.value)}
+              error={fieldErrors.message}
             />
-          </div>
-          {error && (
-            <p className="text-xs font-medium text-red-600">{error}</p>
-          )}
-          <button
-            type="submit"
-            disabled={status === "loading"}
-            className="h-11 rounded-md bg-foreground px-5 text-sm font-semibold text-background hover:bg-foreground/90 disabled:opacity-60 transition-colors"
-          >
-            {status === "loading" ? "Sending…" : "Send message"}
-          </button>
-        </form>
-      )}
+
+            {serverError && (
+              <p
+                role="alert"
+                className="rounded-[var(--radius-md)] border border-danger/40 bg-background px-4 py-3 text-sm font-medium text-danger"
+              >
+                {serverError}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={status === "loading"}
+              className="w-full sm:w-auto"
+            >
+              {status === "loading" ? "Sending…" : "Send message"}
+            </Button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
