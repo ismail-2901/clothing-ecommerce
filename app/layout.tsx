@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Onest } from "next/font/google";
 import "./globals.css";
 import { storeConfig } from "@/config/store";
+import { themeInitScript } from "@/lib/ui/theme";
 
 const onest = Onest({
   subsets: ["latin"],
@@ -54,8 +55,13 @@ export default function RootLayout({
   children
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${onest.variable} ${instrumentSerif.variable}`}>
+    <html
+      lang="en"
+      className={`${onest.variable} ${instrumentSerif.variable}`}
+      suppressHydrationWarning
+    >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         {/* Preconnect to critical third-party origins */}
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />

@@ -70,7 +70,7 @@ export function AuthShell({
               src={editorialImage}
               alt={editorialImageAlt}
               fill
-              className="object-cover"
+              className="object-cover object-top"
               sizes="(min-width: 1024px) 44vw, 0px"
               priority
             />
@@ -78,7 +78,7 @@ export function AuthShell({
         </div>
 
         <p className="text-xs tracking-[0.06em] text-muted-foreground">
-          Dhaka Atelier &middot; Nationwide Delivery &middot; 7-Day Hassle-Free Returns
+          Dhaka Atelier &middot; Nationwide Delivery &middot; 14-Day Hassle-Free Returns
         </p>
       </div>
 
