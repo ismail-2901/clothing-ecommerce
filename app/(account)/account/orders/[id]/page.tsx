@@ -1,73 +1,42 @@
-export const dynamic = "force-dynamic";
-import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
 import Image from "next/image";
-import { ChevronLeft, Package, MapPin, CreditCard, CheckCircle2, Circle } from "lucide-react";
-
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft, CreditCard, MapPin, Package } from "lucide-react";
+import { OrderTimeline } from "@/components/account/order-timeline";
+import {
+  CopyOrderNumberButton,
+  PrintReceiptButton
+} from "@/components/checkout/order-tracking-ui";
 import { Badge } from "@/components/ui/badge";
-import { formatMoney } from "@/lib/utils/money";
-import { getServerSession } from "@/lib/auth/server";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Price } from "@/components/ui/price";
 import { prisma } from "@/db/prisma";
+import { getServerSession } from "@/lib/auth/server";
+import {
+  formatOrderTimestamp,
+  getOrderStatusMeta
+} from "@/lib/checkout/order-status";
+import { formatMoney } from "@/lib/utils/money";
+
+export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ id: string }> };
 
-const TIMELINE_STATUSES = [
-  "PENDING",
-  "CONFIRMED",
-  "PROCESSING",
-  "PACKED",
-  "SHIPPED",
-  "OUT_FOR_DELIVERY",
-  "DELIVERED"
-] as const;
-
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Order placed",
-  CONFIRMED: "Confirmed",
-  PROCESSING: "Processing",
-  PACKED: "Packed",
-  SHIPPED: "Shipped",
-  OUT_FOR_DELIVERY: "Out for delivery",
-  DELIVERED: "Delivered",
-  CANCELLED: "Cancelled",
-  RETURN_REQUESTED: "Return requested",
-  RETURNED: "Returned",
-  REFUNDED: "Refunded",
-  FAILED_DELIVERY: "Failed delivery"
-};
-
-function statusBadge(status: string) {
-  switch (status) {
-    case "DELIVERED":
-      return <Badge variant="success">Delivered</Badge>;
-    case "SHIPPED":
-    case "OUT_FOR_DELIVERY":
-      return <Badge variant="warning">Shipped</Badge>;
-    case "CANCELLED":
-    case "RETURNED":
-    case "FAILED_DELIVERY":
-      return <Badge variant="danger">{STATUS_LABEL[status] ?? status}</Badge>;
-    case "REFUNDED":
-      return <Badge variant="muted">Refunded</Badge>;
-    default:
-      return <Badge variant="muted">{STATUS_LABEL[status] ?? status}</Badge>;
-  }
-}
-
 export default async function AccountOrderDetailPage({ params }: PageProps) {
+  const { id } = await params;
   const session = await getServerSession();
   if (!session?.userId) {
-    redirect("/login?next=/account/orders");
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/account/orders/${id}`)}`);
   }
-
-  const { id } = await params;
 
   const order = await prisma.order.findUnique({
     where: { id },
     include: {
       items: {
         include: {
-          product: { include: { images: { orderBy: { position: "asc" }, take: 1 } } }
+          product: {
+            include: { images: { orderBy: { position: "asc" }, take: 1 } }
+          }
         }
       },
       history: { orderBy: { createdAt: "asc" } },
@@ -75,101 +44,115 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
     }
   });
 
-  // IDOR protection — only the owner can view
+  // Authoritative IDOR protection — only the order owner may view this record
   if (!order || order.userId !== session.userId) {
     notFound();
   }
 
-  const isTerminal = ["CANCELLED", "RETURNED", "REFUNDED", "FAILED_DELIVERY"].includes(order.status);
-  const timelineIndex = TIMELINE_STATUSES.indexOf(order.status as (typeof TIMELINE_STATUSES)[number]);
-  const deliveryAddress = order.deliveryAddress as Record<string, string>;
+  const statusMeta = getOrderStatusMeta(order.status);
+  const deliveryAddress = (order.deliveryAddress ?? {}) as Record<
+    string,
+    string | undefined
+  >;
+  const placedAt = formatOrderTimestamp(order.createdAt.toISOString());
+  const latestPayment = order.payments[0];
+  const paymentProvider =
+    (latestPayment?.provider || "COD") === "COD"
+      ? "Cash on Delivery"
+      : latestPayment?.provider || "Cash on Delivery";
 
   return (
-    <div className="container-shell py-10">
-      <Link
-        href="/account/orders"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={16} />
-        Back to orders
-      </Link>
+    <div className="container-shell max-w-5xl space-y-8 py-8 sm:py-12">
+      <div className="space-y-4 border-b border-border pb-6">
+        <Breadcrumbs
+          items={[
+            { label: "Home", href: "/" },
+            { label: "Account", href: "/account" },
+            { label: "Orders", href: "/account/orders" },
+            { label: order.orderNumber }
+          ]}
+          className="text-xs print:hidden"
+        />
 
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Order</p>
-          <h1 className="mt-1 text-2xl font-semibold">{order.orderNumber}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Placed {order.createdAt.toLocaleDateString("en-BD", { day: "numeric", month: "long", year: "numeric" })}
-          </p>
-        </div>
-        {statusBadge(order.status)}
-      </div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
+              {placedAt && (
+                <span className="tabular text-xs text-muted-foreground">
+                  Placed {placedAt}
+                </span>
+              )}
+            </div>
+            <h1 className="tabular font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[2.5rem]">
+              {order.orderNumber}
+            </h1>
+          </div>
 
-      {/* Order timeline */}
-      {!isTerminal && (
-        <div className="mt-8 rounded-lg border border-border bg-background p-6">
-          <p className="text-sm font-semibold">Order progress</p>
-          <div className="mt-5 flex items-center gap-0">
-            {TIMELINE_STATUSES.map((step, i) => {
-              const completed = timelineIndex >= i;
-              const current = timelineIndex === i;
-              const historyEntry = order.history.find((h) => h.newStatus === step);
-              return (
-                <div key={step} className="flex flex-1 flex-col items-center">
-                  <div className="flex w-full items-center">
-                    {i > 0 && (
-                      <div className={`h-0.5 flex-1 ${completed ? "bg-foreground" : "bg-border"}`} />
-                    )}
-                    <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
-                      current
-                        ? "border-foreground bg-foreground text-background"
-                        : completed
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-border bg-background text-muted-foreground"
-                    }`}>
-                      {completed
-                        ? <CheckCircle2 size={14} />
-                        : <Circle size={14} />}
-                    </div>
-                    {i < TIMELINE_STATUSES.length - 1 && (
-                      <div className={`h-0.5 flex-1 ${completed && timelineIndex > i ? "bg-foreground" : "bg-border"}`} />
-                    )}
-                  </div>
-                  <p className={`mt-2 text-center text-xs ${current ? "font-semibold" : "text-muted-foreground"}`}>
-                    {STATUS_LABEL[step]}
-                  </p>
-                  {historyEntry && (
-                    <p className="mt-0.5 text-center text-[10px] text-muted-foreground">
-                      {historyEntry.createdAt.toLocaleDateString("en-BD", { day: "numeric", month: "short" })}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
+            <CopyOrderNumberButton orderNumber={order.orderNumber} />
+            <PrintReceiptButton />
           </div>
         </div>
-      )}
+      </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        {/* Items */}
-        <div className="lg:col-span-2">
-          <div className="rounded-lg border border-border bg-background">
-            <div className="border-b border-border px-5 py-4">
-              <p className="font-semibold flex items-center gap-2">
-                <Package size={16} />
-                Items ({order.items.length})
-              </p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
+        {/* Left column: Timeline + Line Items */}
+        <div className="space-y-6">
+          <section
+            aria-labelledby="order-timeline-heading"
+            className="space-y-5 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-sm sm:p-6"
+          >
+            <div className="border-b border-border pb-4">
+              <h2
+                id="order-timeline-heading"
+                className="font-display text-[1.75rem] font-normal leading-tight tracking-[-0.02em] text-foreground"
+              >
+                Order Progress
+              </h2>
             </div>
-            <div className="divide-y divide-border">
+            <OrderTimeline
+              status={order.status}
+              history={order.history.map((h) => ({
+                status: h.newStatus,
+                note: h.note,
+                createdAt: h.createdAt
+              }))}
+              variant="detailed"
+            />
+          </section>
+
+          <section
+            aria-labelledby="order-items-heading"
+            className="overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface shadow-sm"
+          >
+            <div className="flex items-center gap-2 border-b border-border px-5 py-4 sm:px-6">
+              <Package size={16} aria-hidden="true" className="text-muted-foreground" />
+              <h2
+                id="order-items-heading"
+                className="tabular text-sm font-semibold text-foreground"
+              >
+                Items ({order.items.length})
+              </h2>
+            </div>
+
+            <ul className="divide-y divide-border">
               {order.items.map((item) => {
-                const snapshot = item.productSnapshot as Record<string, any> | null;
-                const itemImg = snapshot?.image || item.product?.images?.[0]?.url || "/elaris-women.jpg";
+                const snapshot = item.productSnapshot as Record<
+                  string,
+                  string | undefined
+                > | null;
+                const itemImg =
+                  snapshot?.image ||
+                  item.product?.images?.[0]?.url ||
+                  "/elaris-women.jpg";
                 const itemName = snapshot?.name || item.name;
                 const itemColor = snapshot?.color || item.color;
                 const itemSize = snapshot?.size || item.size;
+
                 return (
-                  <div key={item.id} className="flex gap-4 p-5">
-                    <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-md">
+                  <li key={item.id} className="flex gap-4 p-5 sm:px-6">
+                    <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-border bg-muted">
                       <Image
                         src={itemImg}
                         alt={itemName}
@@ -179,79 +162,156 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                         unoptimized={itemImg.startsWith("/")}
                       />
                     </div>
-                    <div className="flex-1">
-                      <p className="font-medium">{itemName}</p>
-                      <p className="mt-0.5 text-sm text-muted-foreground">
-                        {itemColor} · {itemSize}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {itemName}
                       </p>
-                      <p className="mt-1 text-sm">
-                        {formatMoney(item.unitPrice)} × {item.quantity}
+                      <p className="text-xs text-muted-foreground">
+                        {itemColor} &middot; Size {itemSize}
+                      </p>
+                      <p className="tabular text-xs text-muted-foreground">
+                        {formatMoney(item.unitPrice)} &times; {item.quantity}
                       </p>
                     </div>
-                    <p className="font-semibold">{formatMoney(item.lineTotal)}</p>
-                  </div>
+                    <div className="shrink-0 text-right">
+                      <Price amountMinor={item.lineTotal} size="sm" />
+                    </div>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ul>
+          </section>
         </div>
 
-        {/* Summary */}
-        <div className="space-y-4">
-          {/* Price summary */}
-          <div className="rounded-lg border border-border bg-background p-5">
-            <p className="font-semibold">Order summary</p>
-            <div className="mt-4 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span>{formatMoney(order.subtotal)}</span>
+        {/* Right column: Totals + Shipping Address + Payment */}
+        <div className="space-y-6">
+          <section
+            aria-labelledby="order-totals-heading"
+            className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-sm sm:p-6"
+          >
+            <h2
+              id="order-totals-heading"
+              className="text-sm font-semibold text-foreground"
+            >
+              Order summary
+            </h2>
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd className="tabular font-medium text-foreground">
+                  {formatMoney(order.subtotal)}
+                </dd>
               </div>
               {order.discountTotal > 0 && (
-                <div className="flex justify-between text-success">
-                  <span>Discount</span>
-                  <span>−{formatMoney(order.discountTotal)}</span>
+                <div className="flex items-center justify-between gap-3 text-success">
+                  <dt>Discount</dt>
+                  <dd className="tabular font-medium">
+                    &minus;{formatMoney(order.discountTotal)}
+                  </dd>
                 </div>
               )}
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Shipping</span>
-                <span>{order.shippingTotal === 0 ? "Free" : formatMoney(order.shippingTotal)}</span>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">Shipping</dt>
+                <dd className="tabular font-medium text-foreground">
+                  {order.shippingTotal === 0
+                    ? "Free"
+                    : formatMoney(order.shippingTotal)}
+                </dd>
               </div>
-              <div className="flex justify-between border-t border-border pt-2 font-semibold">
-                <span>Total</span>
-                <span>{formatMoney(order.grandTotal)}</span>
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                <dt className="font-semibold text-foreground">Total</dt>
+                <dd>
+                  <Price amountMinor={order.grandTotal} size="md" />
+                </dd>
               </div>
-            </div>
-          </div>
+            </dl>
+          </section>
 
-          {/* Delivery address */}
-          <div className="rounded-lg border border-border bg-background p-5">
-            <p className="font-semibold flex items-center gap-2">
-              <MapPin size={16} />
-              Delivery address
-            </p>
-            <div className="mt-3 text-sm text-muted-foreground space-y-0.5">
-              <p className="text-foreground font-medium">{deliveryAddress.name}</p>
-              <p>{deliveryAddress.line1}</p>
+          <section
+            aria-labelledby="order-shipping-heading"
+            className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-sm sm:p-6"
+          >
+            <h2
+              id="order-shipping-heading"
+              className="flex items-center gap-2 text-sm font-semibold text-foreground"
+            >
+              <MapPin size={16} aria-hidden="true" className="text-muted-foreground" />
+              <span>Shipping address</span>
+            </h2>
+            <address className="not-italic space-y-0.5 text-sm leading-relaxed text-muted-foreground">
+              {deliveryAddress.name && (
+                <p className="font-medium text-foreground">
+                  {deliveryAddress.name}
+                </p>
+              )}
+              {deliveryAddress.line1 && <p>{deliveryAddress.line1}</p>}
               {deliveryAddress.line2 && <p>{deliveryAddress.line2}</p>}
-              <p>{deliveryAddress.city}{deliveryAddress.area ? `, ${deliveryAddress.area}` : ""}</p>
-              {deliveryAddress.postalCode && <p>{deliveryAddress.postalCode}</p>}
-            </div>
-          </div>
+              <p>
+                {deliveryAddress.city}
+                {deliveryAddress.area ? `, ${deliveryAddress.area}` : ""}
+              </p>
+              {deliveryAddress.postalCode && (
+                <p className="tabular">{deliveryAddress.postalCode}</p>
+              )}
+              {deliveryAddress.phone && (
+                <p className="tabular pt-1 text-foreground">
+                  {deliveryAddress.phone}
+                </p>
+              )}
+            </address>
+          </section>
 
-          {/* Payment */}
-          <div className="rounded-lg border border-border bg-background p-5">
-            <p className="font-semibold flex items-center gap-2">
-              <CreditCard size={16} />
-              Payment
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Status:{" "}
-              <span className="font-medium text-foreground capitalize">
-                {order.paymentStatus.toLowerCase()}
-              </span>
-            </p>
-          </div>
+          <section
+            aria-labelledby="order-payment-heading"
+            className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-sm sm:p-6"
+          >
+            <h2
+              id="order-payment-heading"
+              className="flex items-center gap-2 text-sm font-semibold text-foreground"
+            >
+              <CreditCard size={16} aria-hidden="true" className="text-muted-foreground" />
+              <span>Payment</span>
+            </h2>
+            <dl className="space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">Method</dt>
+                <dd className="font-medium text-foreground">{paymentProvider}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">Status</dt>
+                <dd>
+                  <Badge
+                    variant={
+                      order.paymentStatus === "PAID"
+                        ? "success"
+                        : order.paymentStatus === "FAILED"
+                          ? "danger"
+                          : "neutral"
+                    }
+                  >
+                    {order.paymentStatus.toLowerCase()}
+                  </Badge>
+                </dd>
+              </div>
+            </dl>
+          </section>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 print:hidden">
+        <Link
+          href="/account/orders"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>Back to orders</span>
+        </Link>
+        <Link
+          href="/account/support"
+          className="inline-flex min-h-[44px] items-center text-sm font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+        >
+          Need help with this order?
+        </Link>
       </div>
     </div>
   );

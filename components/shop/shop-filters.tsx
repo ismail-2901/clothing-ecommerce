@@ -1,253 +1,123 @@
 "use client";
 
 import { useCallback } from "react";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import Image from "next/image";
-import { ArrowRight, X, SlidersHorizontal } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Check } from "lucide-react";
+import { Chip } from "@/components/ui/chip";
+import { Switch } from "@/components/ui/switch";
+import { getSwatchColor } from "@/lib/ui/product-card";
+import {
+  COLOR_OPTIONS,
+  PRICE_PRESETS,
+  SIZE_OPTIONS,
+  applyShopStatePatch,
+  buildShopUrl,
+  normalizeCategoryTree,
+  type CategoryFilterItem,
+  type ShopQueryState
+} from "@/lib/ui/shop-url";
+import { cn } from "@/lib/utils/cn";
 
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "Plus Size"];
+export type { CategoryFilterItem };
 
-// Price breakpoints in paisa (BDT * 100). Display labels use ৳ + taka.
-const PRICE_STEPS = [
-  { label: "Any", value: "" },
-  { label: "Under ৳500", value: "0-500" },
-  { label: "৳500 – ৳1,000", value: "500-1000" },
-  { label: "৳1,000 – ৳2,000", value: "1000-2000" },
-  { label: "৳2,000 – ৳3,500", value: "2000-3500" },
-  { label: "Over ৳3,500", value: "3500-" },
-];
-
-type ActiveFilters = {
-  category: string;
-  size: string;
-  color: string;
-  priceRange: string;
-  q: string;
-  sort: string;
-};
-
-function buildUrl(base: string, overrides: Partial<Record<string, string>>, current: URLSearchParams): string {
-  const sp = new URLSearchParams(current.toString());
-  for (const [k, v] of Object.entries(overrides)) {
-    if (v === "" || v === undefined) {
-      sp.delete(k);
-    } else {
-      sp.set(k, v);
-    }
-  }
-  // Reset page on any filter change
-  sp.delete("page");
-  const qs = sp.toString();
-  return `${base}${qs ? `?${qs}` : ""}`;
-}
-
-export type CategoryFilterItem = {
-  id?: string;
-  name: string;
-  slug: string;
-  parentId?: string | null;
-  children?: Array<{ id?: string; name: string; slug: string }>;
+export type ShopFiltersProps = {
+  active: ShopQueryState;
+  categories?: CategoryFilterItem[];
+  onChangeState?: (next: ShopQueryState) => void;
 };
 
 export function ShopFilters({
   active,
-  categories: categoryProp,
-}: {
-  active: ActiveFilters;
-  categories?: CategoryFilterItem[];
-}) {
+  categories,
+  onChangeState
+}: ShopFiltersProps) {
   const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const liveDensity =
+    searchParams.get("density") === "compact" ? "compact" : "cozy";
 
-  const nav = useCallback(
-    (overrides: Partial<Record<string, string>>) => {
-      router.push(buildUrl(pathname, overrides, searchParams));
+  const updateFilter = useCallback(
+    (patch: Partial<ShopQueryState>) => {
+      const baseState: ShopQueryState = { ...active, density: liveDensity };
+      const next = applyShopStatePatch(baseState, patch);
+      if (onChangeState) {
+        onChangeState(next);
+      } else {
+        router.push(buildShopUrl(next, baseState));
+      }
     },
-    [router, pathname, searchParams]
+    [active, liveDensity, onChangeState, router]
   );
 
-  const activeFilterCount = [
-    active.size,
-    active.priceRange,
-    active.color,
-    active.q
-  ].filter(Boolean).length;
-
-  const normalizedCategories: CategoryFilterItem[] = (() => {
-    if (!categoryProp || categoryProp.length === 0) {
-      return [
-        {
-          name: "Women",
-          slug: "women",
-          children: [
-            { name: "Sarees", slug: "women-saree" },
-            { name: "Ethnic Wear", slug: "women-single-ethnic" },
-            { name: "Shirts & Blouses", slug: "women-shirts-blouses" },
-            { name: "T-Shirts & Tank Tops", slug: "women-tshirts-tanks" },
-            { name: "Dresses", slug: "women-dresses" },
-            { name: "Co-ord Sets", slug: "women-cord-set" },
-            { name: "Jeans & Bottoms", slug: "women-baggy-jeans" },
-            { name: "Outerwear", slug: "women-jacket" }
-          ]
-        },
-        {
-          name: "Men",
-          slug: "men",
-          children: [
-            { name: "Panjabi", slug: "men-panjabi" },
-            { name: "Ethnic Wear", slug: "men-waistcoat" },
-            { name: "Shirts", slug: "men-shirt" },
-            { name: "Polo Shirts", slug: "men-polo-shirt" },
-            { name: "T-Shirts", slug: "men-t-shirt" },
-            { name: "Bottoms", slug: "men-pants" },
-            { name: "Outerwear", slug: "men-winter-wear" },
-            { name: "Blazers & Suits", slug: "men-blazer-suit" }
-          ]
-        },
-        {
-          name: "Accessories",
-          slug: "accessories",
-          children: [
-            { name: "Bags & Wallets", slug: "accessories-bags-wallets" },
-            { name: "Belts & Leather", slug: "accessories-belts-leather" },
-            { name: "Men's Accessories", slug: "accessories-men" },
-            { name: "Scarves & Stoles", slug: "accessories-scarves-stoles" }
-          ]
-        }
-      ];
-    }
-
-    const topLevel: CategoryFilterItem[] = [];
-    const childMap = new Map<string, CategoryFilterItem[]>();
-
-    for (const c of categoryProp) {
-      if (c.parentId) {
-        const list = childMap.get(c.parentId) || [];
-        list.push(c);
-        childMap.set(c.parentId, list);
-      }
-    }
-
-    for (const c of categoryProp) {
-      if (!c.parentId) {
-        const existingChildren = c.children || [];
-        const mappedChildren = c.id ? (childMap.get(c.id) || []) : [];
-        const mergedChildren = [...existingChildren];
-        for (const mc of mappedChildren) {
-          if (!mergedChildren.some((ec) => ec.slug === mc.slug)) {
-            mergedChildren.push(mc);
-          }
-        }
-        topLevel.push({ ...c, children: mergedChildren });
-      }
-    }
-
-    return topLevel;
-  })();
+  const tree = normalizeCategoryTree(categories);
 
   return (
-    <aside className="space-y-7">
-      {/* Active filter chips + Clear */}
-      {activeFilterCount > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Active Filters
-            </p>
-            <button
-              type="button"
-              onClick={() => nav({ size: "", priceRange: "", color: "", q: "" })}
-              className="text-[10px] font-semibold text-danger hover:text-danger/70 transition-colors flex items-center gap-1"
-            >
-              <X size={11} /> Clear all
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {active.size && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                Size: {active.size}
-                <button type="button" onClick={() => nav({ size: "" })} aria-label="Remove size filter">
-                  <X size={11} className="text-muted-foreground hover:text-foreground" />
-                </button>
-              </span>
-            )}
-            {active.priceRange && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                {PRICE_STEPS.find((s) => s.value === active.priceRange)?.label ?? active.priceRange}
-                <button type="button" onClick={() => nav({ priceRange: "" })} aria-label="Remove price filter">
-                  <X size={11} className="text-muted-foreground hover:text-foreground" />
-                </button>
-              </span>
-            )}
-            {active.q && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                &quot;{active.q}&quot;
-                <button type="button" onClick={() => nav({ q: "" })} aria-label="Remove search filter">
-                  <X size={11} className="text-muted-foreground hover:text-foreground" />
-                </button>
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Categories */}
-      <div className="space-y-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">Categories</h2>
-        <div className="space-y-1 text-xs">
-          {/* All Option */}
+    <div className="space-y-6">
+      <section aria-label="Filter by category" className="space-y-2.5">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Categories
+        </h2>
+        <div className="space-y-1">
           <button
             type="button"
-            onClick={() => nav({ category: "" })}
-            className={`w-full flex items-center justify-between rounded-md px-3 py-2 text-left transition-colors ${
+            onClick={() => updateFilter({ category: "" })}
+            aria-pressed={!active.category}
+            className={cn(
+              "flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-md)] px-3 text-left text-sm transition-colors cursor-pointer",
               !active.category
-                ? "bg-foreground text-background font-bold"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground font-medium"
-            }`}
+                ? "bg-foreground text-background font-semibold"
+                : "text-foreground/85 hover:bg-muted font-medium"
+            )}
           >
             <span>All</span>
+            {!active.category && <Check size={15} aria-hidden="true" />}
           </button>
 
-          {/* Hierarchical Top-Level & Subcategories */}
-          {normalizedCategories.map((cat) => {
+          {tree.map((cat) => {
             const isParentActive = active.category === cat.slug;
-            const hasChildren = cat.children && cat.children.length > 0;
-            const hasActiveChild = hasChildren && cat.children!.some((ch) => active.category === ch.slug);
+            const children = cat.children ?? [];
+            const hasActiveChild = children.some((ch) => active.category === ch.slug);
 
             return (
-              <div key={cat.slug} className="space-y-0.5">
+              <div key={cat.slug} className="space-y-1">
                 <button
                   type="button"
-                  onClick={() => nav({ category: cat.slug })}
-                  className={`w-full flex items-center justify-between rounded-md px-3 py-2 text-left transition-colors ${
+                  onClick={() => updateFilter({ category: isParentActive ? "" : cat.slug })}
+                  aria-pressed={isParentActive}
+                  className={cn(
+                    "flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-md)] px-3 text-left text-sm transition-colors cursor-pointer",
                     isParentActive
-                      ? "bg-foreground text-background font-bold"
+                      ? "bg-foreground text-background font-semibold"
                       : hasActiveChild
-                      ? "text-foreground font-semibold bg-muted/40"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground font-medium"
-                  }`}
+                        ? "bg-muted text-foreground font-semibold"
+                        : "text-foreground/85 hover:bg-muted font-medium"
+                  )}
                 >
                   <span>{cat.name}</span>
+                  {isParentActive && <Check size={15} aria-hidden="true" />}
                 </button>
 
-                {hasChildren && (
-                  <div className="ml-3 pl-2.5 border-l border-border/60 space-y-0.5 my-1">
-                    {cat.children!.map((sub) => {
+                {children.length > 0 && (
+                  <div className="ml-3 space-y-1 border-l border-border pl-3">
+                    {children.map((sub) => {
                       const isSubActive = active.category === sub.slug;
                       return (
                         <button
                           key={sub.slug}
                           type="button"
-                          onClick={() => nav({ category: sub.slug })}
-                          className={`w-full flex items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] transition-colors ${
+                          onClick={() =>
+                            updateFilter({ category: isSubActive ? "" : sub.slug })
+                          }
+                          aria-pressed={isSubActive}
+                          className={cn(
+                            "flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-md)] px-3 text-left text-sm transition-colors cursor-pointer",
                             isSubActive
-                              ? "bg-foreground text-background font-bold"
-                              : "text-foreground/70 font-medium hover:bg-muted/60 hover:text-foreground"
-                          }`}
+                              ? "bg-foreground text-background font-semibold"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground font-medium"
+                          )}
                         >
                           <span>{sub.name}</span>
+                          {isSubActive && <Check size={15} aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -257,81 +127,95 @@ export function ShopFilters({
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* Price Range */}
-      <div className="space-y-2 border-t border-border/80 pt-5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">Price Range</h2>
-        <div className="space-y-0.5 text-xs">
-          {PRICE_STEPS.map((step) => {
-            const isActive = active.priceRange === step.value;
+      <section
+        aria-label="Filter by availability"
+        className="border-t border-border pt-5"
+      >
+        <Switch
+          checked={active.inStock}
+          onCheckedChange={(checked) => updateFilter({ inStock: checked })}
+          label="In stock only"
+          description="Show pieces with available sizes"
+        />
+      </section>
+
+      <section aria-label="Filter by size" className="space-y-3 border-t border-border pt-5">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Size
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {SIZE_OPTIONS.map((size) => {
+            const isActive = active.size.toLowerCase() === size.toLowerCase();
+            return (
+              <Chip
+                key={size}
+                selected={isActive}
+                onClick={() => updateFilter({ size: isActive ? "" : size })}
+              >
+                {size}
+              </Chip>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-label="Filter by colour" className="space-y-3 border-t border-border pt-5">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Colour
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {COLOR_OPTIONS.map((color) => {
+            const isActive = active.color.toLowerCase() === color.toLowerCase();
+            return (
+              <Chip
+                key={color}
+                selected={isActive}
+                onClick={() => updateFilter({ color: isActive ? "" : color })}
+                className="px-3.5"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong/70"
+                  style={{ backgroundColor: getSwatchColor(color) }}
+                />
+                <span>{color}</span>
+              </Chip>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-label="Filter by price" className="space-y-2.5 border-t border-border pt-5">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Price Range
+        </h2>
+        <div className="space-y-1">
+          {PRICE_PRESETS.map((step) => {
+            const isActive = active.price === step.value;
             return (
               <button
-                key={step.value}
+                key={step.value || "any"}
                 type="button"
-                onClick={() => nav({ priceRange: step.value })}
-                className={`w-full flex items-center justify-between rounded-md px-3 py-2 text-left transition-colors ${
+                onClick={() =>
+                  updateFilter({ price: isActive && step.value ? "" : step.value })
+                }
+                aria-pressed={isActive}
+                className={cn(
+                  "flex min-h-[44px] w-full items-center justify-between rounded-[var(--radius-md)] px-3 text-left text-sm transition-colors cursor-pointer",
                   isActive
-                    ? "bg-foreground text-background font-bold"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                }`}
+                    ? "bg-foreground text-background font-semibold"
+                    : "text-foreground/85 hover:bg-muted font-medium"
+                )}
               >
                 <span>{step.label}</span>
+                {isActive && <Check size={15} aria-hidden="true" />}
               </button>
             );
           })}
         </div>
-      </div>
-
-      {/* Size Filter */}
-      <div className="space-y-2 border-t border-border/80 pt-5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">Size</h2>
-        <div className="flex flex-wrap gap-2">
-          {SIZES.map((s) => {
-            const isActive = active.size === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => nav({ size: isActive ? "" : s })}
-                aria-pressed={isActive}
-                className={`min-w-[40px] rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  isActive
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"
-                }`}
-              >
-                {s}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Sidebar Promo Card */}
-      <div className="border-t border-border/80 pt-5">
-        <div className="relative overflow-hidden rounded-xl border border-border bg-stone-100 p-5 space-y-3">
-          <div className="relative h-44 w-full overflow-hidden rounded-lg bg-stone-200">
-            <Image
-              src="/elaris-women.jpg"
-              alt="Style Stays With You"
-              fill
-              className="object-cover"
-              sizes="240px"
-            />
-          </div>
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">ELARIS</p>
-            <h3 className="text-sm font-bold text-foreground">Style Stays With You</h3>
-            <Link
-              href="/shop"
-              className="inline-flex items-center gap-1 text-xs font-bold underline underline-offset-4 text-foreground pt-1"
-            >
-              Shop Now <ArrowRight size={12} />
-            </Link>
-          </div>
-        </div>
-      </div>
-    </aside>
+      </section>
+    </div>
   );
 }

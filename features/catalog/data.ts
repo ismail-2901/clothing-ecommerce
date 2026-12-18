@@ -56,6 +56,7 @@ export type CatalogFilter = {
   minPrice?: number;
   maxPrice?: number;
   sort?: "price_asc" | "price_desc" | "newest";
+  inStock?: boolean;
 };
 
 
@@ -167,6 +168,13 @@ function mapDbProductToCatalogProduct(p: DbProduct): CatalogProduct {
   };
 }
 
+const MAX_PG_INT4 = 2_147_483_647;
+
+function clampPgInt4(value: number): number {
+  if (!Number.isFinite(value)) return MAX_PG_INT4;
+  return Math.min(MAX_PG_INT4, Math.max(0, Math.floor(value)));
+}
+
 /**
  * Build the shared Prisma where clause from a CatalogFilter.
  * Pure function used for both findMany and count queries.
@@ -186,20 +194,23 @@ function buildWhereClause(filter: CatalogFilter): Record<string, unknown> {
     };
   }
 
-  if (filter.size || filter.color) {
+  if (filter.size || filter.color || filter.inStock) {
     where.variants = {
       some: {
         deletedAt: null,
         ...(filter.size && { size: { contains: filter.size, mode: "insensitive" } }),
-        ...(filter.color && { color: { equals: filter.color, mode: "insensitive" } })
+        ...(filter.color && { color: { equals: filter.color, mode: "insensitive" } }),
+        ...(filter.inStock && { stockQuantity: { gt: 0 } })
       }
     };
   }
 
   if (filter.minPrice !== undefined || filter.maxPrice !== undefined) {
+    const gte = filter.minPrice !== undefined ? clampPgInt4(filter.minPrice) : undefined;
+    const lte = filter.maxPrice !== undefined ? clampPgInt4(filter.maxPrice) : undefined;
     where.basePrice = {
-      ...(filter.minPrice !== undefined && { gte: filter.minPrice }),
-      ...(filter.maxPrice !== undefined && { lte: filter.maxPrice })
+      ...(gte !== undefined && { gte }),
+      ...(lte !== undefined && { lte })
     };
   }
 
@@ -248,25 +259,37 @@ export async function getFilteredProducts(
   filter: CatalogFilter,
   pagination?: { page?: number; perPage?: number }
 ): Promise<PaginatedCatalogResult> {
-  const page = Math.max(1, pagination?.page ?? 1);
   const requestedLimit = pagination?.perPage;
-  const perPage = requestedLimit !== undefined
-    ? Math.min(100, Math.max(1, requestedLimit))
-    : 50;
+  const perPage =
+    requestedLimit !== undefined && Number.isFinite(requestedLimit)
+      ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
+      : 50;
+  const maxPage = Math.floor(MAX_PG_INT4 / perPage);
+  const requestedPage = pagination?.page;
+  const page =
+    requestedPage !== undefined && Number.isFinite(requestedPage)
+      ? Math.min(maxPage, Math.max(1, Math.floor(requestedPage)))
+      : 1;
 
-  const cacheKey = `catalog:filtered:${JSON.stringify({ filter, page, perPage })}`;
+  const cacheKey = `catalog:v2:filtered:${JSON.stringify({ filter, page, perPage })}`;
   const cached = await cacheGet<PaginatedCatalogResult>(cacheKey);
   if (cached) return cached;
 
   try {
     const where = buildWhereClause(filter);
 
-    // Build orderBy from sort param — default to newest first
-    type OrderBy = { createdAt?: "asc" | "desc"; basePrice?: "asc" | "desc" };
+    // Build orderBy from sort param — default to newest first with deterministic tie-breaker
+    type OrderBy = Array<{
+      createdAt?: "asc" | "desc";
+      basePrice?: "asc" | "desc";
+      id?: "asc" | "desc";
+    }>;
     const orderBy: OrderBy =
-      filter.sort === "price_asc" ? { basePrice: "asc" }
-      : filter.sort === "price_desc" ? { basePrice: "desc" }
-      : { createdAt: "desc" }; // newest (default)
+      filter.sort === "price_asc"
+        ? [{ basePrice: "asc" }, { id: "asc" }]
+        : filter.sort === "price_desc"
+          ? [{ basePrice: "desc" }, { id: "asc" }]
+          : [{ createdAt: "desc" }, { id: "asc" }];
 
     // Priority-3: Run count and page query in parallel -- single DB round-trip pair
     const [dbProducts, total] = await Promise.all([
@@ -294,7 +317,8 @@ export async function getFilteredProducts(
               !filter.size || v.size.toLowerCase().includes(filter.size.toLowerCase());
             const matchColor =
               !filter.color || v.color.toLowerCase() === filter.color.toLowerCase();
-            return matchSize && matchColor;
+            const matchStock = !filter.inStock || v.stock > 0;
+            return matchSize && matchColor && matchStock;
           });
           return { ...p, variants: matchingVariants };
         })

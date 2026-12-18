@@ -1,438 +1,322 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Check, Copy, CheckCircle2, Package, Truck, Home, Mail, ArrowRight, Clock } from "lucide-react";
-import { formatMoney } from "@/lib/utils/money";
+import { ArrowRight, Check, Mail, PackageSearch } from "lucide-react";
 import { useCart } from "@/components/cart/cart-provider";
+import { OrderReceiptCard } from "@/components/checkout/order-receipt-card";
+import {
+  CopyOrderNumberButton,
+  OrderStatusTimeline,
+  PrintReceiptButton
+} from "@/components/checkout/order-tracking-ui";
+import {
+  formatOrderTimestamp,
+  getOrderStatusMeta
+} from "@/lib/checkout/order-status";
+import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { storePolicies } from "@/config/store";
+import { isInsideDhaka } from "@/lib/checkout/bd-locations";
+import {
+  readLastOrderSnapshot,
+  type CheckoutOrderSnapshot
+} from "@/lib/checkout/checkout-session";
+
+const emptySubscribe = () => () => {};
+
+type ApiOrderPayload = {
+  order?: {
+    orderNumber: string;
+    status: string;
+    customerName?: string;
+    customerEmail?: string;
+    customerPhone?: string;
+    paymentProvider?: string;
+    subtotal: number;
+    discountTotal?: number;
+    shippingTotal: number;
+    grandTotal: number;
+    createdAt: string;
+    deliveryAddress?: {
+      line1?: string;
+      line2?: string;
+      area?: string;
+      city?: string;
+      postalCode?: string;
+    };
+    items?: Array<{
+      id?: string;
+      name: string;
+      sku?: string;
+      color?: string;
+      size?: string;
+      unitPrice: number;
+      quantity: number;
+      lineTotal?: number;
+      image?: string;
+    }>;
+  };
+};
 
 export default function CheckoutSuccessPage() {
   return (
-    <Suspense fallback={<div className="container-shell py-16 text-center text-xs uppercase tracking-widest text-muted-foreground">Loading confirmation...</div>}>
-      <CheckoutSuccessContent />
+    <Suspense fallback={<SuccessPageSkeleton />}>
+      <CheckoutSuccessGate />
     </Suspense>
   );
 }
 
-type OrderItemData = {
-  id?: string;
-  name: string;
-  sku?: string;
-  color?: string;
-  size?: string;
-  price: number;
-  quantity: number;
-  lineTotal?: number;
-  image?: string;
-};
+function SuccessPageSkeleton() {
+  return (
+    <div className="container-shell space-y-8 py-8 sm:py-12">
+      <Skeleton className="h-44 w-full rounded-[var(--radius-lg)]" />
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Skeleton className="h-80 w-full rounded-[var(--radius-lg)]" />
+        <Skeleton className="h-80 w-full rounded-[var(--radius-lg)]" />
+      </div>
+    </div>
+  );
+}
 
-type LoadedOrder = {
-  orderNumber: string;
-  customerName: string;
-  email: string;
-  phone: string;
-  address: string;
-  city: string;
-  paymentMethod: string;
-  total: number;
-  subtotal: number;
-  shippingFee: number;
-  dateStr: string;
-  items: OrderItemData[];
-};
-
-function CheckoutSuccessContent() {
+function CheckoutSuccessGate() {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const searchParams = useSearchParams();
-  const queryOrderId = searchParams.get("orderId") || "ELR-20260905-1842";
-  const queryName = searchParams.get("name") || "Customer";
-  const queryTotal = Number(searchParams.get("total")) || 537000;
+  const queryOrderId = searchParams.get("orderId")?.trim() || "";
 
-  const [copied, setCopied] = useState(false);
-  const [order, setOrder] = useState<LoadedOrder | null>(null);
+  if (!mounted) return <SuccessPageSkeleton />;
+
+  return <CheckoutSuccessBody key={queryOrderId || "latest"} queryOrderId={queryOrderId} />;
+}
+
+function CheckoutSuccessBody({ queryOrderId }: { queryOrderId: string }) {
   const { clearCart } = useCart();
+  const clearedRef = useRef(false);
+
+  const [state, setState] = useState<{
+    order: CheckoutOrderSnapshot | null;
+    verifying: boolean;
+  }>(() => {
+    const snap = readLastOrderSnapshot(queryOrderId || undefined);
+    if (snap) return { order: snap, verifying: false };
+    return { order: null, verifying: Boolean(queryOrderId) };
+  });
 
   useEffect(() => {
-    // BUG-19 FIX: Clear cart now that order is confirmed and completed
-    clearCart();
+    if (!clearedRef.current && state.order) {
+      clearedRef.current = true;
+      void clearCart();
+    }
+  }, [clearCart, state.order]);
 
-    // 1. Try restoring from sessionStorage for instant zero-latency view
-    if (typeof window !== "undefined") {
-      try {
-        const stored = window.sessionStorage.getItem("elaris_last_order");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed.orderNumber === queryOrderId || !order) {
-            setOrder({
-              orderNumber: parsed.orderNumber || queryOrderId,
-              customerName: parsed.customerName || queryName,
-              email: parsed.email || "",
-              phone: parsed.phone || "",
-              address: parsed.address || "Dhaka",
-              city: parsed.city || "Dhaka",
-              paymentMethod: parsed.paymentMethod || "COD",
-              total: parsed.total || queryTotal,
-              subtotal: parsed.subtotal || parsed.total || queryTotal,
-              shippingFee: parsed.shippingFee ?? 8000,
-              dateStr: new Date().toLocaleDateString("en-BD", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
-              items: parsed.items || []
-            });
-          }
+  useEffect(() => {
+    if (!queryOrderId) return;
+    let cancelled = false;
+
+    fetch(`/api/orders/${encodeURIComponent(queryOrderId)}`)
+      .then((res) => (res.ok ? (res.json() as Promise<ApiOrderPayload>) : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (!data?.order) {
+          setState((prev) => ({ order: prev.order, verifying: false }));
+          return;
         }
-      } catch {
-        // ignore storage error
-      }
-    }
-
-    // 2. Fetch fresh order from API
-    if (queryOrderId) {
-      fetch(`/api/orders/${encodeURIComponent(queryOrderId)}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.order) {
-            const o = data.order;
-            const addr = o.deliveryAddress || {};
-            setOrder({
-              orderNumber: o.orderNumber,
-              customerName: o.customerName || queryName,
-              email: o.customerEmail || "",
-              phone: o.customerPhone || "",
-              address: [addr.line1, addr.line2, addr.area].filter(Boolean).join(", ") || "Mirpur, Dhaka",
-              city: addr.city || "Dhaka",
-              paymentMethod: o.paymentProvider || "COD",
-              total: o.grandTotal,
-              subtotal: o.subtotal,
-              shippingFee: o.shippingTotal,
-              dateStr: new Date(o.createdAt).toLocaleDateString("en-BD", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
-              items: o.items || []
-            });
+        const o = data.order;
+        const addr = o.deliveryAddress ?? {};
+        setState({
+          verifying: false,
+          order: {
+            orderNumber: o.orderNumber,
+            status: o.status || "PENDING",
+            customerName: o.customerName || "Customer",
+            email: o.customerEmail || "",
+            phone: o.customerPhone || "",
+            address: [addr.line1, addr.line2].filter(Boolean).join(", "),
+            city: addr.city || "Dhaka",
+            area: addr.area || undefined,
+            postalCode: addr.postalCode || undefined,
+            paymentMethod: o.paymentProvider || "COD",
+            subtotal: o.subtotal,
+            discountTotal: o.discountTotal ?? 0,
+            shippingFee: o.shippingTotal,
+            total: o.grandTotal,
+            createdAt: o.createdAt,
+            items: (o.items ?? []).map((item) => ({
+              id: item.id,
+              name: item.name,
+              sku: item.sku,
+              color: item.color,
+              size: item.size,
+              price: item.unitPrice,
+              quantity: item.quantity,
+              lineTotal: item.lineTotal,
+              image: item.image
+            }))
           }
-        })
-        .catch(() => undefined);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- clearCart and order excluded intentionally: both would cause infinite re-runs
-  }, [queryOrderId, queryName, queryTotal]);
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setState((prev) => ({ order: prev.order, verifying: false }));
+        }
+      });
 
-  const activeOrderId = order?.orderNumber || queryOrderId;
-  const activeCustomerName = order?.customerName || queryName;
-  const activeTotal = order?.total || queryTotal;
-  const activeItems = order?.items && order.items.length > 0 ? order.items : [
-    {
-      name: "Black Linen Shirt",
-      color: "Black",
-      size: "M",
-      quantity: 1,
-      price: activeTotal,
-      image: "/elaris-hero.jpg"
-    }
-  ];
+    return () => {
+      cancelled = true;
+    };
+  }, [queryOrderId]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(activeOrderId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  if (state.verifying) {
+    return <SuccessPageSkeleton />;
+  }
 
-  const recommendations = [
-    { id: "r1", name: "Knit Sweater", price: 249000, image: "/elaris-women.jpg", slug: "knit-sweater" },
-    { id: "r2", name: "Basic Hoodie", price: 219000, original: 280000, discount: "21% OFF", image: "/elaris-men.jpg", slug: "basic-hoodie" },
-    { id: "r3", name: "Oversized Shirt", price: 189000, image: "/elaris-women.jpg", slug: "oversized-shirt" },
-    { id: "r4", name: "Classic Cap", price: 99000, image: "/elaris-accessories.jpg", slug: "classic-cap" },
-  ];
+  const order = state.order;
+  if (!order) {
+    return (
+      <div className="container-shell py-12">
+        <EmptyState
+          icon={PackageSearch}
+          title="No recent order confirmation found"
+          description="If you already placed an order, enter your order number on our tracking page to view its live status."
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button asChild variant="primary" size="md">
+                <Link href="/track">Track an order</Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                <Link href="/shop">Continue shopping</Link>
+              </Button>
+            </div>
+          }
+          className="py-16"
+        />
+      </div>
+    );
+  }
+
+  const firstName = order.customerName.trim().split(/\s+/)[0] || "Client";
+  const statusMeta = getOrderStatusMeta(order.status);
+  const etaLabel = isInsideDhaka(order.city)
+    ? storePolicies.shipping.dhakaDays
+    : storePolicies.shipping.outsideDhakaDays;
+  const trackHref = `/track/${encodeURIComponent(order.orderNumber)}`;
+  const destinationLine = [order.address, order.area, order.city, order.postalCode]
+    .filter(Boolean)
+    .join(", ");
 
   return (
-    <div className="container-shell py-10 sm:py-14 space-y-12">
-      {/* Top Hero Banner */}
-      <div className="relative overflow-hidden rounded-xl border border-border/80 bg-background p-6 sm:p-10 shadow-xs">
-        <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr] items-center">
+    <div className="container-shell space-y-8 py-8 sm:py-12">
+      <Breadcrumbs
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Checkout", href: "/checkout" },
+          { label: "Confirmation" }
+        ]}
+        className="text-xs print:hidden"
+      />
+
+      <section className="rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-10 print:border-0 print:p-0">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-foreground text-background">
-              <Check size={22} strokeWidth={2.5} />
-            </div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-              Order Confirmed & Logged
-            </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
-              Thank You, {activeCustomerName.split(" ")[0]}
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-lg">
-              Your order has been placed successfully and is queued for verification and dispatch. A confirmation message has been dispatched to your contact.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/shop"
-                className="flex items-center gap-2 rounded-none bg-foreground px-6 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-background hover:bg-foreground/90 transition-all shadow-sm"
-              >
-                Continue Browsing <ArrowRight size={14} />
-              </Link>
-              <Link
-                href="/account/orders"
-                className="flex items-center gap-2 rounded-none border border-border bg-background px-6 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-foreground hover:bg-muted/50 transition-colors"
-              >
-                View Order History
-              </Link>
-            </div>
-          </div>
-
-          {/* Purchased Items Preview in Hero Banner */}
-          <div className="relative rounded-lg border border-border/70 bg-stone-50/50 p-5 space-y-3">
-            <div className="flex items-center justify-between text-xs border-b border-border/60 pb-2.5">
-              <span className="font-medium text-foreground">Purchased Pieces ({activeItems.length})</span>
-              <span className="font-serif font-bold text-foreground">{formatMoney(activeTotal)}</span>
-            </div>
-            <div className="flex items-center gap-3 overflow-x-auto py-1">
-              {activeItems.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2.5 shrink-0 bg-background rounded border border-border/70 p-2 pr-3">
-                  <div className="relative aspect-[3/4] w-10 shrink-0 overflow-hidden rounded bg-stone-100">
-                    <Image
-                      src={item.image || "/elaris-women.jpg"}
-                      alt={item.name}
-                      fill
-                      className="object-cover object-top"
-                      sizes="40px"
-                    />
-                  </div>
-                  <div className="text-left max-w-[130px]">
-                    <p className="text-xs font-medium text-foreground truncate">{item.name}</p>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                      {item.size || "M"} · Qty {item.quantity}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Payment Method: <strong className="font-medium text-foreground">{order?.paymentMethod === "COD" ? "Cash on Delivery" : (order?.paymentMethod || "Cash on Delivery")}</strong>
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2-Column Details: Order Details & Track Your Order */}
-      <div className="grid gap-8 lg:grid-cols-2 items-start">
-        {/* Order Details Card */}
-        <div className="rounded-xl border border-border/80 bg-background p-6 sm:p-7 space-y-6 shadow-xs">
-          <div className="flex items-center justify-between border-b border-border/70 pb-4">
-            <h2 className="font-serif text-lg font-semibold text-foreground tracking-tight">
-              Order Receipt
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              {order?.dateStr || new Date().toLocaleDateString("en-BD", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-            </span>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 text-xs">
-            <div>
-              <p className="text-muted-foreground">Order Reference</p>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="font-mono font-semibold text-sm text-foreground">{activeOrderId}</span>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="rounded p-1 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                  aria-label="Copy order reference"
-                >
-                  {copied ? <span className="text-[10px] text-emerald-600 font-bold">Copied!</span> : <Copy size={13} />}
-                </button>
-              </div>
+            <div className="inline-flex items-center gap-3">
+              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-success text-accent-foreground">
+                <Check size={20} strokeWidth={2.5} />
+              </span>
+              <Badge variant={statusMeta.badgeVariant}>{statusMeta.label}</Badge>
             </div>
 
-            <div>
-              <p className="text-muted-foreground">Status</p>
-              <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200/60">
-                <Clock size={12} />
-                Pending Dispatch
-              </div>
-            </div>
-
-            <div>
-              <p className="text-muted-foreground">Payment Method</p>
-              <p className="mt-1 font-medium text-foreground">
-                {order?.paymentMethod === "COD" ? "Cash on Delivery" : (order?.paymentMethod || "Cash on Delivery")}
-              </p>
-              <p className="mt-0.5 text-[11px] text-amber-800">Please prepare cash for the delivery agent.</p>
-            </div>
-
-            <div>
-              <p className="text-muted-foreground">Estimated Delivery</p>
-              <p className="mt-1 font-medium text-foreground">2 – 4 Business Days</p>
-            </div>
-
-            <div className="sm:col-span-2">
-              <p className="text-muted-foreground">Shipping Destination</p>
-              <p className="mt-1 font-medium text-foreground leading-relaxed whitespace-pre-line">
-                {activeCustomerName}
-                {order?.phone ? ` (${order.phone})` : ""}<br />
-                {order?.address ? `${order.address}, ${order.city}` : "Mirpur, Dhaka 1216"}<br />
-                Bangladesh
+            <div className="space-y-2">
+              <h1 className="font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[2.5rem]">
+                Thank you, {firstName}
+              </h1>
+              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+                Your order is confirmed and queued for dispatch. We will send SMS and email updates as your parcel moves through fulfillment.
               </p>
             </div>
 
-            <div className="sm:col-span-2 border-t border-border/70 pt-3.5 flex items-baseline justify-between">
-              <div>
-                <p className="text-muted-foreground">Total Settled</p>
-                <p className="font-serif text-2xl font-bold text-foreground">
-                  {formatMoney(activeTotal)}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="rounded-[var(--radius-md)] border border-border bg-background px-4 py-2.5">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                  Order Number
+                </p>
+                <p data-testid="confirmed-order-number" className="tabular font-mono text-base font-semibold text-foreground">
+                  {order.orderNumber}
                 </p>
               </div>
-              <span className="text-xs font-medium text-emerald-700">Verified Submission</span>
+              <CopyOrderNumberButton orderNumber={order.orderNumber} />
             </div>
           </div>
-        </div>
 
-        {/* Track Your Order Card */}
-        <div className="rounded-xl border border-border/80 bg-background p-6 sm:p-7 space-y-6 shadow-xs">
-          <div className="flex items-center justify-between border-b border-border/70 pb-4">
-            <h2 className="font-serif text-lg font-semibold text-foreground tracking-tight">
-              Order Fulfillment Tracking
+          <div className="flex flex-wrap gap-3 print:hidden">
+            <Button asChild variant="primary" size="md">
+              <Link href={trackHref}>
+                <span>Track order</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </Button>
+            <PrintReceiptButton />
+            <Button asChild variant="outline" size="md">
+              <Link href="/shop">Continue shopping</Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <OrderReceiptCard
+          placedAt={formatOrderTimestamp(order.createdAt)}
+          paymentLabel={order.paymentMethod === "COD" ? "Cash on Delivery" : order.paymentMethod}
+          etaLabel={etaLabel}
+          recipientName={order.customerName}
+          recipientPhone={order.phone || undefined}
+          destinationLine={destinationLine || order.city}
+          items={order.items}
+          subtotalMinor={order.subtotal}
+          discountMinor={order.discountTotal}
+          shippingMinor={order.shippingFee}
+          totalMinor={order.total}
+        />
+
+        <section
+          aria-labelledby="timeline-heading"
+          className="space-y-6 rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-7"
+        >
+          <div className="flex items-baseline justify-between gap-2 border-b border-border pb-4">
+            <h2 id="timeline-heading" className="font-display text-[1.75rem] font-normal leading-tight tracking-[-0.02em] text-foreground">
+              Fulfillment Status
             </h2>
-            <Link href="/account/orders" className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4">
-              Full Status →
-            </Link>
-          </div>
-
-          {/* Stepper with icons */}
-          <div className="grid grid-cols-5 gap-2 text-center text-[10px]">
-            <div className="space-y-1.5">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-stone-900 text-white">
-                <Check size={16} strokeWidth={2.5} />
-              </div>
-              <p className="font-semibold text-foreground">Logged</p>
-              <p className="text-muted-foreground">Completed</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-border bg-stone-100 text-muted-foreground">
-                <CheckCircle2 size={16} />
-              </div>
-              <p className="font-medium text-muted-foreground">Confirmed</p>
-              <p className="text-muted-foreground">Pending</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-border bg-stone-100 text-muted-foreground">
-                <Package size={16} />
-              </div>
-              <p className="font-medium text-muted-foreground">Tailoring</p>
-              <p className="text-muted-foreground">Pending</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-border bg-stone-100 text-muted-foreground">
-                <Truck size={16} />
-              </div>
-              <p className="font-medium text-muted-foreground">In Transit</p>
-              <p className="text-muted-foreground">Pending</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full border border-border bg-stone-100 text-muted-foreground">
-                <Home size={16} />
-              </div>
-              <p className="font-medium text-muted-foreground">Delivered</p>
-              <p className="text-muted-foreground">Pending</p>
-            </div>
-          </div>
-
-          {/* Notice Box */}
-          <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-stone-50/60 p-4 text-xs">
-            <Mail size={16} className="text-muted-foreground shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">
-                We will dispatch an SMS and confirmation email upon package dispatch.
-              </p>
-              <p className="text-muted-foreground leading-relaxed">
-                You can review real-time parcel transit and delivery schedule from your client dashboard.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Items In This Order */}
-      <div className="rounded-xl border border-border/80 bg-background p-6 sm:p-7 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between border-b border-border/70 pb-3">
-          <h2 className="font-serif text-lg font-semibold text-foreground tracking-tight">
-            Garments in This Order ({activeItems.length})
-          </h2>
-          <Link href="/shop" className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4">
-            Discover More Pieces →
-          </Link>
-        </div>
-
-        <div className="divide-y divide-border/60">
-          {activeItems.map((item, idx) => (
-            <div key={idx} className="py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3.5">
-                <div className="relative aspect-[3/4] w-14 shrink-0 overflow-hidden rounded bg-stone-100 border border-border/70">
-                  <Image
-                    src={item.image || "/elaris-women.jpg"}
-                    alt={item.name}
-                    fill
-                    className="object-cover object-top"
-                    sizes="56px"
-                  />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs sm:text-sm font-medium text-foreground">{item.name}</p>
-                  <p className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {item.color || "Standard"} · Size: {item.size || "Regular"} · Qty: {item.quantity}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-xs sm:text-sm font-semibold text-foreground">
-                  {formatMoney(item.price * item.quantity)}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Recommended Products Carousel */}
-      <div className="space-y-6 pt-6 border-t border-border/80">
-        <h2 className="font-serif text-2xl font-semibold tracking-tight text-foreground">
-          Curated For You
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-          {recommendations.map((item) => (
             <Link
-              key={item.id}
-              href={`/products/${item.slug}`}
-              className="group block rounded border border-border/70 bg-background p-3 hover:shadow-md transition-all"
+              href={trackHref}
+              className="inline-flex min-h-[44px] items-center text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground print:hidden"
             >
-              <div className="relative aspect-[3/4] overflow-hidden rounded bg-stone-100">
-                <Image
-                  src={item.image}
-                  alt={item.name}
-                  fill
-                  className="object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                  sizes="(min-width: 768px) 25vw, 50vw"
-                />
-              </div>
-              <div className="mt-3 space-y-1">
-                <h3 className="text-xs font-medium text-foreground truncate group-hover:underline">
-                  {item.name}
-                </h3>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-foreground">{formatMoney(item.price)}</span>
-                  {item.original && (
-                    <span className="text-muted-foreground line-through text-[11px]">
-                      {formatMoney(item.original)}
-                    </span>
-                  )}
-                  {item.discount && (
-                    <span className="rounded bg-stone-900 px-1 text-[9px] font-bold text-white uppercase">
-                      {item.discount}
-                    </span>
-                  )}
-                </div>
-              </div>
+              Live tracker →
             </Link>
-          ))}
-        </div>
+          </div>
+
+          <OrderStatusTimeline
+            currentStatus={order.status}
+            history={[{ status: "PENDING", createdAt: order.createdAt, note: "Order placed" }]}
+          />
+
+          <div className="flex items-start gap-3 rounded-[var(--radius-md)] border border-border bg-background p-4 text-xs">
+            <Mail size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+            <p className="leading-relaxed text-muted-foreground">
+              Bookmark{" "}
+              <Link href={trackHref} className="font-medium text-foreground underline underline-offset-4">
+                your live order tracker
+              </Link>{" "}
+              or visit{" "}
+              <Link href="/account/orders" className="font-medium text-foreground underline underline-offset-4">
+                order history
+              </Link>{" "}
+              anytime.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );

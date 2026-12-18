@@ -1,8 +1,10 @@
 "use client";
 
+import "./globals.css";
+import { useEffect, type CSSProperties } from "react";
 import * as Sentry from "@sentry/nextjs";
-import { useEffect } from "react";
-import Link from "next/link";
+import { AlertTriangle, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -14,140 +16,69 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     Sentry.captureException(error);
   }, [error]);
 
+  const fallbackFonts = {
+    "--font-onest": "system-ui, -apple-system, 'Segoe UI', Roboto",
+    "--font-instrument": "Georgia, 'Times New Roman'"
+  } as CSSProperties;
+
   return (
-    <html lang="en">
+    <html lang="en" style={fallbackFonts}>
       <head>
         <title>Something went wrong | Elaris</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
-      <body
-        style={{
-          margin: 0,
-          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-          backgroundColor: "#09090b",
-          color: "#fafafa",
-          display: "flex",
-          minHeight: "100vh",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "1.5rem",
-          boxSizing: "border-box",
-        }}
-      >
-        <div
-          style={{
-            maxWidth: "32rem",
-            width: "100%",
-            backgroundColor: "#18181b",
-            border: "1px solid #27272a",
-            borderRadius: "0.75rem",
-            padding: "2rem",
-            textAlign: "center",
-            boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5)",
-          }}
-        >
-          <div
-            style={{
-              width: "3.5rem",
-              height: "3.5rem",
-              margin: "0 auto 1.25rem",
-              borderRadius: "50%",
-              backgroundColor: "rgba(239, 68, 68, 0.15)",
-              color: "#ef4444",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "1.75rem",
-              fontWeight: 700,
-            }}
+      <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+        <main className="flex min-h-screen items-center justify-center px-4 py-12">
+          <section
+            aria-labelledby="global-error-heading"
+            className="flex w-full max-w-lg flex-col items-center justify-center gap-4 rounded-[var(--radius-xl)] border border-border bg-surface px-6 py-10 text-center shadow-[var(--shadow-md)] sm:px-10 sm:py-12"
           >
-            !
-          </div>
-
-          <h1
-            style={{
-              fontSize: "1.5rem",
-              fontWeight: 700,
-              letterSpacing: "-0.025em",
-              margin: "0 0 0.5rem 0",
-              color: "#ffffff",
-            }}
-          >
-            Something went wrong
-          </h1>
-
-          <p
-            style={{
-              fontSize: "0.9375rem",
-              color: "#a1a1aa",
-              lineHeight: 1.6,
-              margin: "0 0 1.5rem 0",
-            }}
-          >
-            An unexpected error occurred. Our team has been automatically notified and is looking into the issue.
-          </p>
-
-          {error.digest && (
             <div
-              style={{
-                fontSize: "0.75rem",
-                color: "#71717a",
-                backgroundColor: "#09090b",
-                padding: "0.5rem 0.75rem",
-                borderRadius: "0.375rem",
-                marginBottom: "1.5rem",
-                wordBreak: "break-all",
-                fontFamily: "monospace",
-              }}
+              aria-hidden="true"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-danger/10 text-danger"
             >
-              Error ID: {error.digest}
+              <AlertTriangle size={22} />
             </div>
-          )}
 
-          <div
-            style={{
-              display: "flex",
-              gap: "0.75rem",
-              justifyContent: "center",
-              flexWrap: "wrap",
-            }}
-          >
-            <button
-              onClick={() => reset()}
-              type="button"
-              style={{
-                backgroundColor: "#ffffff",
-                color: "#09090b",
-                fontWeight: 600,
-                fontSize: "0.875rem",
-                padding: "0.625rem 1.25rem",
-                borderRadius: "0.5rem",
-                border: "none",
-                cursor: "pointer",
-                transition: "opacity 0.15s ease",
-              }}
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              Unexpected Error
+            </p>
+
+            <h1
+              id="global-error-heading"
+              className="font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-4xl"
             >
-              Try again
-            </button>
-            <Link
-              href="/"
-              style={{
-                backgroundColor: "transparent",
-                color: "#e4e4e7",
-                border: "1px solid #3f3f46",
-                fontWeight: 500,
-                fontSize: "0.875rem",
-                padding: "0.625rem 1.25rem",
-                borderRadius: "0.5rem",
-                textDecoration: "none",
-                display: "inline-block",
-                transition: "background-color 0.15s ease",
-              }}
-            >
-              Back to Home
-            </Link>
-          </div>
-        </div>
+              Something went wrong
+            </h1>
+
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              An unexpected error interrupted your session. Our team has been notified
+              automatically.
+            </p>
+
+            {error.digest && (
+              <div className="tabular w-full rounded-[var(--radius-sm)] border border-border bg-muted px-3.5 py-2 font-mono text-xs text-muted-foreground break-all">
+                Error ID: {error.digest}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => reset()}
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>Try again</span>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- global-error sits outside root layout/router recovery */}
+                <a href="/">Back to Home</a>
+              </Button>
+            </div>
+          </section>
+        </main>
       </body>
     </html>
   );

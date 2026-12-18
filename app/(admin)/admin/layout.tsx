@@ -36,7 +36,15 @@ export default async function AdminLayout({
   }
 
   if (!isBetterAuthAdmin) {
-    return <AdminLockScreen />;
+    return (
+      <div
+        data-theme="light"
+        className="min-h-screen bg-background text-foreground"
+        style={{ colorScheme: "light" }}
+      >
+        <AdminLockScreen />
+      </div>
+    );
   }
 
   const userInfo = {
@@ -45,5 +53,13 @@ export default async function AdminLayout({
     image: user?.image ?? null
   };
 
-  return <AdminShell user={userInfo}>{children}</AdminShell>;
+  return (
+    <div
+      data-theme="light"
+      className="min-h-screen bg-background text-foreground"
+      style={{ colorScheme: "light" }}
+    >
+      <AdminShell user={userInfo}>{children}</AdminShell>
+    </div>
+  );
 }

@@ -77,7 +77,6 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items?: string[]; authenticated?: boolean } | null) => {
         if (!data || !data.authenticated) {
-          setItems(readStoredWishlist());
           setIsServerBacked(false);
           setSynced(true);
           return;
@@ -117,7 +116,6 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
         });
       })
       .catch(() => {
-        setItems(readStoredWishlist());
         setIsServerBacked(false);
         setSynced(true);
       });

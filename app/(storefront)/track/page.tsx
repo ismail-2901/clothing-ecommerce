@@ -1,97 +1,99 @@
 import type { Metadata } from "next";
-import { PackageCheck, PackageOpen, Truck, CheckCircle2, CircleDot } from "lucide-react";
+import Link from "next/link";
+import { Clock, PackageCheck, ShieldCheck, Truck } from "lucide-react";
+import { OrderTrackLookupForm } from "@/components/checkout/order-tracking-ui";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { storePolicies } from "@/config/store";
 
 export const metadata: Metadata = {
   title: "Track Order – Elaris",
-  description: "Track your Elaris order status."
+  description:
+    "Track your Elaris shipment in real time across Dhaka and nationwide Bangladesh."
 };
-
-// Mock order timeline for demonstration
-const orderTimeline = [
-  { status: "Order placed", date: "Dec 14, 2024 · 3:42 PM", done: true },
-  { status: "Confirmed", date: "Dec 14, 2024 · 4:00 PM", done: true },
-  { status: "Processing", date: "Dec 15, 2024 · 9:30 AM", done: true },
-  { status: "Packed", date: "Dec 15, 2024 · 2:15 PM", done: true },
-  { status: "Shipped", date: "Dec 16, 2024", done: false, current: true },
-  { status: "Out for delivery", date: "Expected Dec 17", done: false },
-  { status: "Delivered", date: "Expected Dec 17", done: false }
-];
 
 export default function TrackPage() {
   return (
-    <div className="container-shell py-10">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-        Order
+    <div className="container-shell max-w-4xl space-y-8 py-8 sm:py-12">
+      <header className="space-y-3 border-b border-border pb-6">
+        <Breadcrumbs
+          items={[{ label: "Home", href: "/" }, { label: "Track Order" }]}
+          className="text-xs"
+        />
+        <h1 className="font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[2.5rem]">
+          Track Your Order
+        </h1>
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          Enter the order number from your confirmation screen or email to view
+          live fulfillment progress and print your receipt.
+        </p>
+      </header>
+
+      <section
+        aria-labelledby="lookup-heading"
+        className="space-y-5 rounded-[var(--radius-lg)] border border-border bg-surface p-6 sm:p-8"
+      >
+        <div className="space-y-1">
+          <h2 id="lookup-heading" className="text-base font-semibold text-foreground">
+            Order lookup
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Works for both guest checkouts and registered accounts.
+          </p>
+        </div>
+
+        <OrderTrackLookupForm />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+          <span>Signed in with an Elaris account?</span>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/account/orders">View order history</Link>
+          </Button>
+        </div>
+      </section>
+
+      <section
+        aria-label="Delivery timelines"
+        className="grid gap-4 sm:grid-cols-3"
+      >
+        <div className="space-y-2 rounded-[var(--radius-lg)] border border-border bg-surface p-5">
+          <Clock size={18} aria-hidden="true" className="text-accent" />
+          <h3 className="text-sm font-semibold text-foreground">Same-Day Dispatch</h3>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Orders confirmed before {storePolicies.shipping.dispatchCutoff} leave
+            our Dhaka studio the same business day.
+          </p>
+        </div>
+
+        <div className="space-y-2 rounded-[var(--radius-lg)] border border-border bg-surface p-5">
+          <Truck size={18} aria-hidden="true" className="text-accent" />
+          <h3 className="text-sm font-semibold text-foreground">
+            Nationwide Coverage
+          </h3>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Inside Dhaka: {storePolicies.shipping.dhakaDays}. Outside Dhaka:{" "}
+            {storePolicies.shipping.outsideDhakaDays}.
+          </p>
+        </div>
+
+        <div className="space-y-2 rounded-[var(--radius-lg)] border border-border bg-surface p-5">
+          <PackageCheck size={18} aria-hidden="true" className="text-accent" />
+          <h3 className="text-sm font-semibold text-foreground">
+            {storePolicies.returns.days}-Day Easy Exchange
+          </h3>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Need a different size after delivery? Enjoy{" "}
+            {storePolicies.returns.description.toLowerCase()} with courier pickup.
+          </p>
+        </div>
+      </section>
+
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <ShieldCheck size={14} aria-hidden="true" className="shrink-0 text-foreground" />
+        <span>
+          Public tracking displays shipment progress without exposing personal contact details.
+        </span>
       </p>
-      <h1 className="mt-2 text-3xl font-semibold">Track order</h1>
-
-      {/* Track by number form */}
-      <div className="mt-8 max-w-lg">
-        <form className="flex flex-wrap gap-2">
-          <label className="sr-only" htmlFor="track-order-number">Order number</label>
-          <input
-            id="track-order-number"
-            type="text"
-            placeholder="Enter order number (e.g. ATC-0001)"
-            className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-1"
-          />
-          <button
-            type="submit"
-            className="h-11 shrink-0 rounded-md bg-foreground px-5 text-sm font-semibold text-background hover:bg-zinc-800 transition"
-          >
-            Track
-          </button>
-        </form>
-      </div>
-
-      {/* Example order */}
-      <div className="mt-10 max-w-lg">
-        <div className="rounded-lg border border-border bg-background p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Order</p>
-              <p className="mt-1 font-semibold">ATC-0003</p>
-            </div>
-            <div className="rounded-sm bg-foreground px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-background">
-              Shipped
-            </div>
-          </div>
-          <div className="mt-4 border-t border-border pt-4 text-sm">
-            <p className="text-muted-foreground">Oversized Cotton Tee / M · 1 item</p>
-            <p className="mt-1 text-muted-foreground">Delivering to Dhaka, 1207</p>
-          </div>
-        </div>
-
-        {/* Timeline */}
-        <div className="mt-6">
-          <h2 className="font-semibold">Delivery timeline</h2>
-          <div className="mt-4 relative">
-            {/* Vertical line */}
-            <div className="absolute left-4 top-2 bottom-2 w-px bg-border" />
-            <div className="grid gap-0">
-              {orderTimeline.map((step, i) => (
-                <div key={step.status} className="relative flex gap-4 pb-6 last:pb-0">
-                  <div className="relative z-10 mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-background border border-border">
-                    {step.done ? (
-                      <CheckCircle2 size={18} className="text-success" />
-                    ) : step.current ? (
-                      <CircleDot size={18} className="text-foreground" />
-                    ) : (
-                      <div className="h-2 w-2 rounded-full bg-muted-foreground/40" />
-                    )}
-                  </div>
-                  <div className="flex-1 pt-1">
-                    <p className={`text-sm font-medium ${!step.done && !step.current ? "text-muted-foreground" : ""}`}>
-                      {step.status}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{step.date}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

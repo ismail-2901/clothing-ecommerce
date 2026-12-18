@@ -1,206 +1,246 @@
 "use client";
 
+import type {} from "react/canary";
+import { useMemo, useState, ViewTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo } from "react";
-import { ShoppingBag } from "lucide-react";
-import type { CatalogProduct } from "@/features/catalog/data";
-import { formatMoney } from "@/lib/utils/money";
+import { Plus } from "lucide-react";
+import { useCart } from "@/components/cart/cart-provider";
+import { QuickAddSheet } from "@/components/product/quick-add-sheet";
+import { Badge } from "@/components/ui/badge";
+import { Price } from "@/components/ui/price";
+import { useToast } from "@/components/ui/toast";
 import { WishlistButton } from "@/components/wishlist/wishlist-button";
+import type { CatalogProduct, CatalogVariant } from "@/features/catalog/data";
+import {
+  getAvailableSizes,
+  getCardBadges,
+  getCardColors,
+  getSwatchColor,
+  pickDefaultVariant
+} from "@/lib/ui/product-card";
+import { cn } from "@/lib/utils/cn";
 
-const colorMap: Record<string, string> = {
-  black: "#1c1917",
-  white: "#fafaf9",
-  cream: "#f5f5f4",
-  beige: "#e7e5e4",
-  tan: "#d6d3d1",
-  brown: "#57534e",
-  olive: "#44403c",
-  charcoal: "#292524",
-  pink: "#fecdd3",
-  blue: "#93c5fd",
-  green: "#a7f3d0"
-};
+const BLUR_DATA_URL =
+  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAARCAAIAAoDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAABgUE/8QAIRAAAQMEAgMAAAAAAAAAAAAAAQIDBAAFERIhMVH/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AmWa7Q2m1sNx2240OJbJKlDuWoAE89q1tJaNtKDMqbkvvEnBUtRJP61oooCVem0QcuH4NKKKAf//Z";
 
-export function ProductCard({
-  product,
-  priority = false
-}: {
+export type ProductCardProps = {
   product: CatalogProduct;
   priority?: boolean;
-}) {
-  const router = useRouter();
-  const variant = product.variants[0];
-  const price = variant?.price ?? 0;
-  const comparePrice = variant?.compareAtPrice;
-  const discountPct =
-    comparePrice && comparePrice > price
-      ? Math.round(((comparePrice - price) / comparePrice) * 100)
-      : null;
-  const colors = useMemo(
-    () => [...new Set(product.variants.map((v) => v.color.toLowerCase()))],
+};
+
+export function ProductCard({ product, priority = false }: ProductCardProps) {
+  const { addItem } = useCart();
+  const { toast } = useToast();
+  const [hasOpenedSheet, setHasOpenedSheet] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const primaryVariant = useMemo(
+    () => pickDefaultVariant(product.variants),
+    [product.variants]
+  );
+  const badges = useMemo(() => getCardBadges(product), [product]);
+  const colorSummary = useMemo(() => getCardColors(product.variants), [product.variants]);
+  const availableSizes = useMemo(
+    () => getAvailableSizes(product.variants),
     [product.variants]
   );
 
-  const isSale = Boolean(discountPct && discountPct > 0);
-  const isNew = Boolean(
-    product.tags?.some((t) => t.toLowerCase().includes("new")) ||
-      product.collection?.toLowerCase().includes("new") ||
-      product.name.toLowerCase().includes("blazer") ||
-      product.name.toLowerCase().includes("sweater") ||
-      product.name.toLowerCase().includes("dress")
-  );
-
+  const price = primaryVariant?.price ?? 0;
+  const compareAtPrice = primaryVariant?.compareAtPrice;
+  const isSoldOut = availableSizes.length === 0;
   const imageSrc = product.images[0]?.src || "/elaris-women.jpg";
   const imageAlt = product.images[0]?.alt || product.name;
-  const secondarySrc = product.images[1]?.src ?? null;
+  const rawSecondary = product.images[1]?.src;
+  const secondarySrc = rawSecondary && rawSecondary !== imageSrc ? rawSecondary : null;
+
+  const handleQuickAddVariant = (variant: CatalogVariant) => {
+    if (variant.stock <= 0) return;
+
+    addItem({
+      sku: variant.sku,
+      variantId: variant.id,
+      productId: product.id,
+      name: product.name,
+      productName: product.name,
+      productSlug: product.slug,
+      size: variant.size,
+      color: variant.color,
+      price: variant.price,
+      unitPrice: variant.price,
+      quantity: 1,
+      image: imageSrc,
+      available: variant.stock > 0
+    });
+
+    toast({
+      title: "Added to bag",
+      description: `${product.name} · ${variant.size}`,
+      tone: "success"
+    });
+  };
+
+  const openQuickAdd = () => {
+    setHasOpenedSheet(true);
+    setSheetOpen(true);
+  };
 
   return (
-    <article className="group flex flex-col justify-between">
-      <div>
-        {/* Standardized 3:4 Apparel Image Container */}
-        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-muted/40 border border-border/70">
-          <Link
-            href={`/products/${product.slug}`}
-            className="block h-full w-full"
-            aria-label={`View ${product.name}`}
-          >
-            {/* Primary Image with Max 1.03 Scale */}
-            <Image
-              src={imageSrc}
-              alt={imageAlt}
-              fill
-              className={`object-cover object-top transition-all duration-700 ease-out ${
-                secondarySrc
-                  ? "group-hover:opacity-0 group-hover:scale-[1.03]"
-                  : "group-hover:scale-[1.03]"
-              }`}
-              sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 50vw"
-              priority={priority}
-              placeholder="blur"
-              blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAARCAAIAAoDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAABgUE/8QAIRAAAQMEAgMAAAAAAAAAAAAAAQIDBAAFERIhMVH/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AmWa7Q2m1sNx2240OJbJKlDuWoAE89q1tJaNtKDMqbkvvEnBUtRJP61oooCVem0QcuH4NKKKAf//Z"
-            />
-
-            {/* Secondary Crossfade Image on Hover */}
-            {secondarySrc && (
+    <article className="group flex flex-col">
+      <div
+        data-testid="product-card-media"
+        className="relative aspect-[4/5] w-full overflow-hidden rounded-[var(--radius-lg)] bg-muted"
+      >
+        <Link
+          href={`/products/${product.slug}`}
+          aria-label={`View ${product.name}`}
+          className="block h-full w-full"
+        >
+          <ViewTransition name={`product-img-${product.slug}`}>
+            <div className="relative h-full w-full bg-muted">
               <Image
-                src={secondarySrc}
+                src={imageSrc}
                 alt={imageAlt}
                 fill
-                loading="lazy"
-                className="object-cover object-top opacity-0 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-[1.03]"
-                sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 50vw"
+                priority={priority}
+                fetchPriority={priority ? "high" : undefined}
+                placeholder="blur"
+                blurDataURL={BLUR_DATA_URL}
+                sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 25vw, (min-width: 640px) 45vw, 66vw"
+                className={cn(
+                  "object-cover object-top transition-[opacity,transform] duration-[var(--dur-slow)] ease-[var(--ease-spring)] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
+                  secondarySrc
+                    ? "group-hover:scale-[1.03] group-hover:opacity-0"
+                    : "group-hover:scale-[1.03]"
+                )}
               />
-            )}
-          </Link>
-
-          {/* Luxury Promotional / Status Badges */}
-          <div className="absolute left-2.5 top-2.5 flex flex-col gap-1.5 pointer-events-none z-10">
-            {isNew && !isSale && (
-              <span className="rounded-full bg-stone-900/90 text-stone-100 backdrop-blur-md px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-widest shadow-xs">
-                New
-              </span>
-            )}
-            {isSale && (
-              <span className="rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-900 backdrop-blur-md px-2.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider shadow-xs">
-                Sale
-              </span>
-            )}
-          </div>
-
-          {/* Floating Wishlist Button with 44px Mobile Touch Target */}
-          <div
-            className="absolute right-2 top-2 z-20"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-          >
-            <div className="flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-background/85 backdrop-blur-md shadow-subtle border border-border/80 hover:bg-background hover:scale-105 active:scale-95 transition-all">
-              <WishlistButton
-                productId={product.id}
-                name={product.name}
-                slug={product.slug}
-                price={price}
-                image={product.images[0]?.src}
-                iconOnly
-              />
+              {secondarySrc && (
+                <Image
+                  src={secondarySrc}
+                  alt={product.images[1]?.alt || imageAlt}
+                  fill
+                  loading="lazy"
+                  sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 25vw, (min-width: 640px) 45vw, 66vw"
+                  className="object-cover object-top opacity-0 transition-[opacity,transform] duration-[var(--dur-slow)] ease-[var(--ease-spring)] group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                />
+              )}
             </div>
-          </div>
+          </ViewTransition>
+        </Link>
 
-          {/* Desktop Slide-up Quick View Button */}
-          <div className="absolute inset-x-2.5 bottom-2.5 z-20 hidden sm:block opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                router.push(`/products/${product.slug}`);
-              }}
-              className="w-full py-2.5 px-3 rounded-lg bg-background/95 backdrop-blur-md text-foreground text-xs font-bold uppercase tracking-wider shadow-md hover:bg-foreground hover:text-background transition-colors flex items-center justify-center gap-2"
-            >
-              <ShoppingBag size={13} />
-              <span>Quick View</span>
-            </button>
+        {badges.length > 0 && (
+          <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 flex max-w-[calc(100%-4rem)] flex-wrap gap-1.5">
+            {badges.map((badge) => (
+              <Badge key={badge.label} variant={badge.variant}>
+                {badge.label}
+              </Badge>
+            ))}
           </div>
+        )}
+
+        <div className="absolute top-2 right-2 z-20">
+          <WishlistButton
+            productId={product.id}
+            name={product.name}
+            slug={product.slug}
+            price={price}
+            image={imageSrc}
+            iconOnly
+          />
         </div>
 
-        {/* Product Information Hierarchy */}
-        <div className="mt-3 space-y-1">
-          <Link
-            href={`/products/${product.slug}`}
-            className="block text-xs sm:text-[13px] font-semibold text-foreground hover:text-stone-600 transition-colors line-clamp-1"
-          >
-            {product.name}
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs pt-0.5">
-            <span className="font-bold text-foreground text-xs sm:text-sm">
-              {formatMoney(price)}
-            </span>
-            {comparePrice && (
-              <span className="text-muted-foreground line-through text-[11px]">
-                {formatMoney(comparePrice)}
-              </span>
-            )}
-            {discountPct && discountPct > 0 ? (
-              <span className="rounded-full bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-amber-900 tracking-wider">
-                {discountPct}% OFF
-              </span>
-            ) : null}
-          </div>
-
-          {/* Color Swatches & Mobile Quick Action */}
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-1.5">
-              {colors.slice(0, 4).map((c) => (
-                <span
-                  key={c}
-                  role="img"
-                  className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full border border-black/15 shadow-inner"
-                  style={{ backgroundColor: colorMap[c] || "#1c1917" }}
-                  aria-label={c}
-                />
+        <div
+          data-testid="quick-add-desktop"
+          role="group"
+          aria-label={`Quick add size for ${product.name}`}
+          className={cn(
+            "glass-strong absolute inset-x-2.5 bottom-2.5 z-20 hidden rounded-[var(--radius-md)] p-1.5 lg:block",
+            "pointer-events-none translate-y-2 opacity-0",
+            "transition-[opacity,transform] duration-[var(--dur-base)] ease-[var(--ease-spring)] motion-reduce:transition-none motion-reduce:translate-y-0",
+            "group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100",
+            "group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100"
+          )}
+        >
+          {availableSizes.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {availableSizes.map(({ size, variant }) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => handleQuickAddVariant(variant)}
+                  aria-label={`Quick add ${product.name} size ${size}`}
+                  className={cn(
+                    "inline-flex min-h-[45px] min-w-[45px] cursor-pointer items-center justify-center rounded-[var(--radius-sm)] px-2.5 text-xs font-semibold uppercase tracking-wide text-foreground",
+                    "transition-colors duration-[var(--dur-fast)] hover:bg-foreground hover:text-background active:scale-95"
+                  )}
+                >
+                  {size}
+                </button>
               ))}
             </div>
-
-            {/* Mobile Touch Target 44x44px Quick Action */}
-            <div className="sm:hidden -mr-2 -my-2">
-              <button
-                type="button"
-                aria-label={`View ${product.name}`}
-                onClick={() => router.push(`/products/${product.slug}`)}
-                className="flex h-11 w-11 items-center justify-center text-foreground hover:text-stone-600 transition-colors"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background shadow-xs">
-                  <ShoppingBag size={13} />
-                </span>
-              </button>
-            </div>
-          </div>
+          ) : (
+            <p className="py-2.5 text-center text-xs font-medium text-muted-foreground">
+              Sold out
+            </p>
+          )}
         </div>
+
+        {!isSoldOut && (
+          <button
+            type="button"
+            onClick={openQuickAdd}
+            aria-label={`Quick add ${product.name}`}
+            className={cn(
+              "glass-subtle absolute right-2 bottom-2 z-20 inline-flex h-[45px] min-h-[45px] min-w-[45px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-foreground sm:px-3.5 lg:hidden",
+              "transition-[transform,background-color] duration-[var(--dur-fast)] ease-[var(--ease-spring)] hover:bg-surface active:scale-95"
+            )}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">Quick add</span>
+          </button>
+        )}
       </div>
+
+      <div className="mt-3 space-y-1.5">
+        <p className="truncate text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          {product.category}
+        </p>
+
+        <Link
+          href={`/products/${product.slug}`}
+          className="block truncate text-sm font-medium text-foreground transition-colors hover:text-accent"
+        >
+          {product.name}
+        </Link>
+
+        <div className="pt-0.5">
+          <Price amountMinor={price} compareAtMinor={compareAtPrice} size="sm" />
+        </div>
+
+        {colorSummary.visible.length > 0 && (
+          <div className="flex items-center gap-1.5 pt-0.5">
+            {colorSummary.visible.map((color) => (
+              <span
+                key={color.key}
+                role="img"
+                title={color.label}
+                aria-label={color.label}
+                className="h-3 w-3 shrink-0 rounded-full border border-border-strong/60"
+                style={{ backgroundColor: getSwatchColor(color.label) }}
+              />
+            ))}
+            {colorSummary.overflow > 0 && (
+              <span className="tabular text-[11px] font-medium text-muted-foreground">
+                +{colorSummary.overflow}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {hasOpenedSheet && (
+        <QuickAddSheet product={product} open={sheetOpen} onOpenChange={setSheetOpen} />
+      )}
     </article>
   );
 }

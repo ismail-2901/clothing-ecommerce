@@ -2,11 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast";
 
 export function ForgotPasswordForm() {
+  const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -16,14 +18,14 @@ export function ForgotPasswordForm() {
     event.preventDefault();
     setError(null);
     setLoading(true);
+    const normalizedEmail = email.trim().toLowerCase();
 
     try {
-      // Call better-auth's password reset request endpoint
       const res = await fetch("/api/auth/request-password-reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           redirectTo: `${window.location.origin}/reset-password`
         })
       });
@@ -36,6 +38,11 @@ export function ForgotPasswordForm() {
       }
 
       setSent(true);
+      toast({
+        title: "Reset link sent",
+        description: "Check your inbox for password recovery instructions.",
+        tone: "success"
+      });
     } catch {
       setLoading(false);
       setError("Network error. Please try again.");
@@ -44,18 +51,24 @@ export function ForgotPasswordForm() {
 
   if (sent) {
     return (
-      <div className="rounded-lg border border-border bg-muted/50 p-6 text-center">
-        <p className="text-sm font-semibold">Reset link sent</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          If <strong>{email}</strong> is registered, you'll receive a reset link
-          shortly.
-        </p>
-        <Link
-          href="/login"
-          className="mt-4 inline-block text-sm font-semibold underline underline-offset-4"
-        >
-          Back to sign in
-        </Link>
+      <div className="space-y-4 rounded-[var(--radius-md)] border border-success/40 bg-background p-6 text-center">
+        <CheckCircle2
+          size={24}
+          aria-hidden="true"
+          className="mx-auto text-success"
+        />
+        <div className="space-y-1.5">
+          <p className="text-base font-semibold text-foreground">
+            Reset link sent
+          </p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            If <strong className="font-semibold text-foreground">{email}</strong>{" "}
+            is registered, you&apos;ll receive a secure password reset link shortly.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="md" className="w-full">
+          <Link href="/login">Back to sign in</Link>
+        </Button>
       </div>
     );
   }
@@ -75,19 +88,29 @@ export function ForgotPasswordForm() {
       />
 
       {error && (
-        <p className="text-sm text-danger" role="alert">
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-danger/40 bg-background px-4 py-3 text-sm font-medium text-danger"
+        >
           {error}
-        </p>
+        </div>
       )}
 
-      <Button type="submit" disabled={loading} size="lg" className="w-full">
-        {loading ? <Spinner size="sm" /> : "Send reset link"}
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        loading={loading}
+        className="w-full"
+      >
+        Send reset link
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
+        Remember your password?{" "}
         <Link
           href="/login"
-          className="font-semibold text-foreground underline underline-offset-4"
+          className="inline-flex min-h-[44px] items-center px-1 font-semibold text-foreground underline underline-offset-4 transition-opacity hover:opacity-80"
         >
           Back to sign in
         </Link>

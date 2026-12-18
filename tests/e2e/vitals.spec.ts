@@ -1,15 +1,23 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 const base = process.env.LIVE_TARGET_URL || "";
 const targets = [
   { name: "Homepage", url: `${base}/` },
   { name: "Shop Catalog", url: `${base}/shop` },
-  { name: "PDP (Black Linen Shirt)", url: `${base}/products/black-linen-shirt` }
+  { name: "PDP (Dynamic Live Product)", url: null as string | null }
 ];
 
 test.describe("Live Production Core Web Vitals", () => {
   for (const target of targets) {
-    test(`measure vitals on ${target.name}`, async ({ page }) => {
+    test(`measure vitals on ${target.name}`, async ({ page, request }) => {
+      let targetUrl = target.url;
+      if (!targetUrl) {
+        const res = await request.get(`${base}/api/products?per_page=1`);
+        expect(res.ok()).toBe(true);
+        const { products = [] } = (await res.json()) as { products?: Array<{ slug: string }> };
+        expect(products.length, "Catalog must have at least one published product").toBeGreaterThan(0);
+        targetUrl = `${base}/products/${products[0].slug}`;
+      }
       await page.addInitScript(() => {
         (window as any).__vitals = { lcp: 0, cls: 0 };
 
@@ -36,7 +44,7 @@ test.describe("Live Production Core Web Vitals", () => {
         } catch (e) {}
       });
 
-      await page.goto(target.url, { waitUntil: "load", timeout: 45000 });
+      await page.goto(targetUrl, { waitUntil: "load", timeout: 45000 });
       await page.waitForTimeout(2000);
 
       const metrics = await page.evaluate(() => {

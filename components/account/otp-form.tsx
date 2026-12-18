@@ -1,30 +1,78 @@
 "use client";
 
-import { useRef, useState, useEffect, type KeyboardEvent, type ClipboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent
+} from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast";
 
 interface OtpFormProps {
   email: string;
 }
 
-const COOLDOWN_SECONDS = 60;
+export const INITIAL_OTP_COOLDOWN_SECONDS = 60;
+
+export function shouldStartResendCooldown(status: number, ok: boolean): boolean {
+  return ok || status === 429;
+}
+
+export function shouldClearOtpDigits(status: number, message?: string): boolean {
+  if (status === 429) return true;
+  if (!message) return false;
+  return /invalidat|lock|too many|expired/i.test(message);
+}
+
+export function applyOtpPaste(
+  current: string[],
+  index: number,
+  rawText: string
+): { digits: string[]; focusIndex: number } | null {
+  const pasted = rawText.replace(/\D/g, "").slice(0, 6);
+  if (!pasted) return null;
+  const startIndex = pasted.length >= 6 ? 0 : index;
+  const next = [...current];
+  for (let i = 0; i < pasted.length && startIndex + i < 6; i++) {
+    next[startIndex + i] = pasted[i];
+  }
+  return {
+    digits: next,
+    focusIndex: Math.min(startIndex + pasted.length, 5)
+  };
+}
 
 export function OtpForm({ email }: OtpFormProps) {
   const router = useRouter();
+  const { toast } = useToast();
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(
+    INITIAL_OTP_COOLDOWN_SECONDS
+  );
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     inputRefs.current[0]?.focus();
   }, []);
 
-  // Countdown timer for resend cooldown
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const id = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
@@ -47,18 +95,22 @@ export function OtpForm({ email }: OtpFormProps) {
     }
   }
 
-  function handlePaste(e: ClipboardEvent<HTMLInputElement>) {
+  function handlePaste(index: number, e: ClipboardEvent<HTMLInputElement>) {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!pasted) return;
-    const next = [...digits];
-    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
-    setDigits(next);
-    const focusIndex = Math.min(pasted.length, 5);
-    inputRefs.current[focusIndex]?.focus();
+    const applied = applyOtpPaste(
+      digits,
+      index,
+      e.clipboardData.getData("text")
+    );
+    if (!applied) return;
+    setDigits(applied.digits);
+    inputRefs.current[applied.focusIndex]?.focus();
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+
     const code = digits.join("");
     if (code.length < 6) {
       setError("Enter all 6 digits.");
@@ -67,82 +119,142 @@ export function OtpForm({ email }: OtpFormProps) {
     setError(null);
     setLoading(true);
 
-    const res = await fetch("/api/auth/verify-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, code })
-    });
-    const data = await res.json();
-    setLoading(false);
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code })
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setLoading(false);
 
-    if (!res.ok) {
-      setError(data.error ?? "Verification failed.");
-      return;
+      if (!res.ok) {
+        const message = data.error ?? "Verification failed.";
+        setError(message);
+        if (shouldClearOtpDigits(res.status, message)) {
+          setDigits(Array(6).fill(""));
+          inputRefs.current[0]?.focus();
+        }
+        return;
+      }
+
+      setSuccess(true);
+      toast({
+        title: "Email verified",
+        description: "Redirecting you to sign in.",
+        tone: "success"
+      });
+      redirectTimerRef.current = setTimeout(() => router.push("/login"), 1500);
+    } catch {
+      setLoading(false);
+      setError("Network error. Please try again.");
     }
-
-    setSuccess(true);
-    setTimeout(() => router.push("/login"), 1500);
   }
 
   async function handleResend() {
-    if (resendCooldown > 0) return;
+    if (resendCooldown > 0 || resending) return;
     setError(null);
-    setResendCooldown(COOLDOWN_SECONDS);
+    setResending(true);
 
-    const res = await fetch("/api/auth/resend-otp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
-    });
-    const data = await res.json();
+    try {
+      const res = await fetch("/api/auth/resend-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email })
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setResending(false);
 
-    if (!res.ok) {
-      setError(data.error ?? "Failed to resend code.");
+      if (shouldStartResendCooldown(res.status, res.ok)) {
+        setResendCooldown(INITIAL_OTP_COOLDOWN_SECONDS);
+      }
+
+      if (!res.ok) {
+        setError(data.error ?? "Failed to resend code.");
+        return;
+      }
+
+      setDigits(Array(6).fill(""));
+      inputRefs.current[0]?.focus();
+      toast({
+        title: "Code resent",
+        description: `A fresh verification code was sent to ${email}.`,
+        tone: "success"
+      });
+    } catch {
+      setResending(false);
+      setError("Network error while resending code.");
     }
   }
 
   if (success) {
     return (
-      <div className="rounded-lg border border-border bg-muted/50 p-6 text-center">
-        <p className="text-sm font-semibold text-green-600">Email verified!</p>
-        <p className="mt-2 text-sm text-muted-foreground">Redirecting to sign in…</p>
+      <div className="space-y-2 rounded-[var(--radius-md)] border border-success/40 bg-background p-6 text-center">
+        <CheckCircle2
+          size={24}
+          aria-hidden="true"
+          className="mx-auto text-success"
+        />
+        <p className="text-sm font-semibold text-success">Email verified</p>
+        <p className="text-sm text-muted-foreground">
+          Redirecting to sign in…
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-6">
-      <div className="rounded-lg border border-border bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-        We sent a 6-digit code to <strong className="text-foreground">{email}</strong>. It expires in 15 minutes.
+    <form onSubmit={handleSubmit} className="grid gap-5">
+      <div className="rounded-[var(--radius-md)] border border-border bg-background p-4 text-center text-sm text-muted-foreground">
+        We sent a 6-digit code to{" "}
+        <strong className="font-semibold text-foreground break-all">
+          {email}
+        </strong>
+        . It expires in 15 minutes.
       </div>
 
-      {/* Digit inputs */}
-      <div className="flex justify-center gap-2">
+      <div
+        role="group"
+        aria-label="6-digit verification code"
+        className="grid grid-cols-6 gap-1.5 sm:gap-2"
+      >
         {digits.map((digit, i) => (
           <input
             key={i}
-            ref={(el) => { inputRefs.current[i] = el; }}
+            ref={(el) => {
+              inputRefs.current[i] = el;
+            }}
             type="text"
             inputMode="numeric"
+            autoComplete={i === 0 ? "one-time-code" : "off"}
             maxLength={1}
             value={digit}
             onChange={(e) => handleDigitChange(i, e.target.value)}
             onKeyDown={(e) => handleKeyDown(i, e)}
-            onPaste={i === 0 ? handlePaste : undefined}
-            className="h-12 w-10 rounded-md border border-border bg-background text-center text-lg font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-1"
+            onPaste={(e) => handlePaste(i, e)}
+            className="tabular h-12 min-h-[48px] w-full min-w-[44px] rounded-md border border-border-strong bg-surface text-center text-base font-semibold text-foreground transition-colors duration-[var(--dur-fast)] focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:text-lg"
             aria-label={`Digit ${i + 1}`}
           />
         ))}
       </div>
 
       {error && (
-        <p className="text-center text-sm text-danger" role="alert">
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-danger/40 bg-background px-4 py-3 text-center text-sm font-medium text-danger"
+        >
           {error}
-        </p>
+        </div>
       )}
 
-      <Button onClick={handleSubmit} disabled={loading} size="lg" className="w-full">
-        {loading ? <Spinner size="sm" /> : "Verify email"}
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        loading={loading}
+        className="w-full"
+      >
+        Verify email
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
@@ -150,12 +262,16 @@ export function OtpForm({ email }: OtpFormProps) {
         <button
           type="button"
           onClick={handleResend}
-          disabled={resendCooldown > 0}
-          className="font-semibold text-foreground underline underline-offset-4 disabled:opacity-50"
+          disabled={resendCooldown > 0 || resending}
+          className="tabular inline-flex min-h-[44px] cursor-pointer items-center px-1 font-semibold text-foreground underline underline-offset-4 transition-opacity hover:opacity-80 disabled:pointer-events-none disabled:opacity-50"
         >
-          {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+          {resending
+            ? "Sending…"
+            : resendCooldown > 0
+              ? `Resend in ${resendCooldown}s`
+              : "Resend code"}
         </button>
       </p>
-    </div>
+    </form>
   );
 }

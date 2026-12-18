@@ -1,8 +1,23 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Heart } from "lucide-react";
-import { useWishlist } from "@/components/wishlist/wishlist-provider";
 import { Button } from "@/components/ui/button";
+import { useWishlist } from "@/components/wishlist/wishlist-provider";
+import { cn } from "@/lib/utils/cn";
+
+const emptySubscribe = () => () => {};
+
+export type WishlistButtonProps = {
+  productId: string;
+  name: string;
+  slug: string;
+  price: number;
+  image?: string;
+  variant?: "card" | "detail";
+  iconOnly?: boolean;
+  className?: string;
+};
 
 export function WishlistButton({
   productId,
@@ -11,40 +26,46 @@ export function WishlistButton({
   price,
   image,
   variant,
-  iconOnly = false
-}: {
-  productId: string;
-  name: string;
-  slug: string;
-  price: number;
-  image?: string;
-  variant?: "card" | "detail";
-  iconOnly?: boolean;
-}) {
+  iconOnly = false,
+  className
+}: WishlistButtonProps) {
   const { isSaved, toggleItem } = useWishlist();
-  const saved = isSaved(productId);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const saved = mounted ? isSaved(productId) : false;
+
+  const handleToggle = () => {
+    toggleItem({
+      productId,
+      slug,
+      name,
+      price,
+      image: image ?? ""
+    });
+  };
 
   if (iconOnly) {
     return (
       <button
         type="button"
-        onClick={() =>
-          toggleItem({
-            productId,
-            slug,
-            name,
-            price,
-            image: image ?? ""
-          })
-        }
+        onClick={handleToggle}
+        aria-pressed={saved}
         aria-label={saved ? `Remove ${name} from wishlist` : `Add ${name} to wishlist`}
-        className="flex items-center justify-center w-full h-full"
+        className={cn(
+          "glass-subtle inline-flex h-[45px] w-[45px] min-h-[45px] min-w-[45px] shrink-0 cursor-pointer items-center justify-center rounded-full select-none",
+          "transition-[transform,background-color,color] duration-[var(--dur-fast)] ease-[var(--ease-spring)]",
+          "hover:bg-surface active:scale-95",
+          className
+        )}
       >
         <Heart
           aria-hidden="true"
-          size={16}
+          size={17}
           fill={saved ? "currentColor" : "none"}
-          className={saved ? "text-rose-500" : "text-foreground"}
+          className={saved ? "text-accent" : "text-foreground"}
         />
       </button>
     );
@@ -52,23 +73,16 @@ export function WishlistButton({
 
   return (
     <Button
-      variant={saved ? "solid" : "outline"}
+      variant={saved ? "secondary" : "outline"}
       size={variant === "detail" ? "lg" : "sm"}
-      onClick={() =>
-        toggleItem({
-          productId,
-          slug,
-          name,
-          price,
-          image: image ?? ""
-        })
-      }
+      onClick={handleToggle}
       type="button"
+      aria-pressed={saved}
       aria-label={saved ? `Remove ${name} from wishlist` : `Add ${name} to wishlist`}
-      className={saved ? "bg-foreground text-background" : ""}
+      className={className}
     >
       <Heart aria-hidden="true" size={18} fill={saved ? "currentColor" : "none"} />
-      {saved ? "Saved" : "Wishlist"}
+      <span>{saved ? "Saved" : "Wishlist"}</span>
     </Button>
   );
 }

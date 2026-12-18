@@ -1,10 +1,15 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import type { HeroSlideData } from "@/lib/cache/db-cache";
+import { useMediaQuery } from "@/lib/ui/use-media-query";
+import { cn } from "@/lib/utils/cn";
 
 type Slide = HeroSlideData;
 
@@ -18,18 +23,18 @@ export function shouldAutoplayHero({
   return !reducedMotion && hasInteracted;
 }
 
-// Fallback slides — used when no DB data exists (fresh install)
 const DEFAULT_SLIDES: Slide[] = [
   {
     id: "slide-1",
     num: "01",
     kicker: "New Season '25",
     headline: ["Wear Your", "Story"],
-    subline: "Minimalist architecture and breathable luxury textiles engineered for modern presence.",
+    subline:
+      "Minimalist architecture and breathable luxury textiles engineered for modern presence.",
     ctaText: "Shop New In",
     ctaHref: "/shop",
     image: "/elaris-hero.jpg",
-    alt: "Man in Elaris black sweatshirt and cap",
+    alt: "Model in Elaris black sweatshirt and cap",
     badgeDiscount: "30%",
     badgeNote: "Selected Items",
     isActive: true
@@ -39,7 +44,8 @@ const DEFAULT_SLIDES: Slide[] = [
     num: "02",
     kicker: "Spring Essentials",
     headline: ["Form &", "Function"],
-    subline: "Clean lines, tactile knitwear, and effortless drape tailored for everyday elegance.",
+    subline:
+      "Clean lines, tactile knitwear, and effortless drape tailored for everyday elegance.",
     ctaText: "Shop Collection",
     ctaHref: "/shop?category=women",
     image: "/elaris-women.jpg",
@@ -53,7 +59,8 @@ const DEFAULT_SLIDES: Slide[] = [
     num: "03",
     kicker: "Urban Signature",
     headline: ["Timeless", "Comfort"],
-    subline: "Understated streetwear essentials and heavyweight fleece designed to endure.",
+    subline:
+      "Understated streetwear essentials and heavyweight fleece designed to endure.",
     ctaText: "Explore Men",
     ctaHref: "/shop?category=men",
     image: "/elaris-men.jpg",
@@ -65,29 +72,28 @@ const DEFAULT_SLIDES: Slide[] = [
 ];
 
 export function HeroSlider({ slides: propSlides }: { slides?: Slide[] }) {
-  // Use DB slides when provided; fall back to hardcoded defaults
   const slides = propSlides && propSlides.length > 0 ? propSlides : DEFAULT_SLIDES;
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const [current, setCurrent] = useState(0);
-  const [reducedMotion, setReducedMotion] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
 
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const safeCurrent = current < slides.length ? current : 0;
 
   const prevSlide = useCallback(() => {
     setHasInteracted(true);
-    setCurrent((c) => (c === 0 ? slides.length - 1 : c - 1));
+    setCurrent((c) => {
+      const idx = c < slides.length ? c : 0;
+      return idx === 0 ? slides.length - 1 : idx - 1;
+    });
   }, [slides.length]);
 
   const nextSlide = useCallback(() => {
     setHasInteracted(true);
-    setCurrent((c) => (c === slides.length - 1 ? 0 : c + 1));
+    setCurrent((c) => {
+      const idx = c < slides.length ? c : 0;
+      return idx >= slides.length - 1 ? 0 : idx + 1;
+    });
   }, [slides.length]);
 
   const selectSlide = useCallback((index: number) => {
@@ -95,142 +101,140 @@ export function HeroSlider({ slides: propSlides }: { slides?: Slide[] }) {
     setCurrent(index);
   }, []);
 
-  // Reset current index if slides array changes length
   useEffect(() => {
-    setCurrent((c) => (c >= slides.length ? 0 : c));
-  }, [slides.length]);
-
-  // Autoplay after initial interaction
-  useEffect(() => {
-    if (!shouldAutoplayHero({ reducedMotion, hasInteracted })) return;
+    if (!shouldAutoplayHero({ reducedMotion, hasInteracted }) || slides.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrent((c) => (c === slides.length - 1 ? 0 : c + 1));
+      setCurrent((c) => (c >= slides.length - 1 ? 0 : c + 1));
     }, 10000);
     return () => clearInterval(timer);
   }, [hasInteracted, reducedMotion, slides.length]);
 
-  const active = slides[Math.min(current, slides.length - 1)];
+  const active = slides[safeCurrent];
 
   return (
-    <section className="elaris-hero w-full border-b border-border bg-background" aria-label="Hero slider">
-      {/* Accessible live region for screen readers */}
+    <section
+      className="elaris-hero w-full border-b border-border bg-background"
+      aria-label="Hero slider"
+    >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {`Slide ${current + 1} of ${slides.length}: ${active.kicker} - ${active.headline.join(" ")}`}
+        {`Slide ${safeCurrent + 1} of ${slides.length}: ${active.kicker} — ${active.headline.join(" ")}`}
       </div>
 
-      <div className="elaris-hero-grid">
-        {/* Left Column: High-fashion Editorial Copy & Integrated Progress */}
-        <div className="elaris-hero-left">
-          <div className="elaris-hero-text transition-opacity duration-300">
-            {/* Kicker & Naturally Integrated Promotional Pill */}
-            <div className="flex flex-wrap items-center gap-2.5 mb-4">
-              <span className="elaris-kicker mb-0 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+      <div className="grid grid-cols-1 items-stretch lg:min-h-[min(78vh,780px)] lg:grid-cols-[1.08fr_1fr]">
+        {/* Editorial Copy Column */}
+        <div className="flex flex-col justify-between px-4 py-7 sm:px-6 sm:py-10 lg:border-r lg:border-border lg:py-14 lg:pr-12 lg:pl-[max(32px,calc((100vw-1320px)/2))]">
+          <div>
+            <div className="mb-4 flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                 {active.kicker}
               </span>
               {active.badgeDiscount && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 tracking-wide">
-                  <Sparkles size={11} className="text-amber-700" />
-                  <span>Up to {active.badgeDiscount} Off · {active.badgeNote}</span>
-                </span>
+                <Badge
+                  variant="outline"
+                  className="border-border-strong bg-surface text-foreground"
+                >
+                  <Sparkles size={11} className="text-accent" aria-hidden="true" />
+                  <span>
+                    Up to {active.badgeDiscount} Off · {active.badgeNote}
+                  </span>
+                </Badge>
               )}
             </div>
 
-            {/* Editorial Serif Headline */}
-            <h1 className="elaris-headline font-serif text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tight text-foreground leading-[1.03] mb-4">
+            <h1 className="font-display mb-4 text-[2.5rem] leading-[1.02] tracking-[-0.025em] text-foreground sm:text-5xl lg:text-6xl xl:text-[4.5rem]">
               <span className="block">{active.headline[0]}</span>
-              <span className="block font-normal italic text-stone-600">{active.headline[1]}</span>
+              <span className="block italic text-muted-foreground">{active.headline[1]}</span>
             </h1>
 
-            {/* Subline */}
-            <p className="elaris-subline text-sm sm:text-base text-muted-foreground leading-relaxed max-w-lg mb-8">
+            <p className="mb-7 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
               {active.subline}
             </p>
 
-            {/* Primary Action Button */}
-            <div className="pt-1">
-              <Link href={active.ctaHref} className="elaris-cta-link group inline-flex items-center gap-3">
-                <span>{active.ctaText}</span>
-                <ArrowRight
-                  size={14}
-                  className="transition-transform duration-200 group-hover:translate-x-1"
-                  aria-hidden="true"
-                />
-              </Link>
+            <div>
+              <Button asChild variant="primary" size="lg">
+                <Link href={active.ctaHref}>
+                  <span>{active.ctaText}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              </Button>
             </div>
           </div>
 
-          {/* Refined Slide Progress Indicators with Animated Line Transitions */}
-          <div className="elaris-slide-bar mt-10 lg:mt-14 pt-6 border-t border-border flex items-center justify-between">
-            <div className="flex items-center gap-3 sm:gap-5">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => selectSlide(idx)}
-                  className="group flex flex-col gap-1.5 py-2 text-left cursor-pointer transition-opacity"
-                  aria-label={`Go to slide ${s.num}: ${s.kicker}`}
-                  aria-current={idx === current ? "true" : undefined}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-xs font-bold tracking-widest transition-colors ${
-                        idx === current
-                          ? "text-foreground"
-                          : "text-muted-foreground/60 group-hover:text-foreground"
-                      }`}
-                    >
-                      {s.num}
-                    </span>
-                    {idx === current && (
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest hidden sm:inline">
-                        {s.kicker}
-                      </span>
-                    )}
-                  </div>
-                  <div className="h-[2px] w-12 sm:w-16 bg-border overflow-hidden rounded-full">
-                    <div
-                      className={`h-full bg-foreground transition-all duration-500 ease-out ${
-                        idx === current ? "w-full" : "w-0 group-hover:w-1/3"
-                      }`}
-                    />
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Slide Arrows */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={prevSlide}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground hover:bg-muted hover:border-foreground/40 transition-colors"
-                aria-label="Previous slide"
-              >
-                <ArrowLeft size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={nextSlide}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground hover:bg-muted hover:border-foreground/40 transition-colors"
-                aria-label="Next slide"
-              >
-                <ArrowRight size={14} />
-              </button>
-            </div>
+          <div className="mt-8 hidden items-center justify-between border-t border-border pt-5 text-xs uppercase tracking-[0.16em] text-muted-foreground lg:flex">
+            <span className="tabular font-semibold text-foreground">
+              {String(safeCurrent + 1).padStart(2, "0")} /{" "}
+              {String(slides.length).padStart(2, "0")}
+            </span>
+            <span>{active.kicker}</span>
           </div>
         </div>
 
-        {/* Right Column: High-fashion Campaign Imagery */}
-        <div className="elaris-hero-img-col relative overflow-hidden bg-muted">
+        {/* Campaign Visual Column */}
+        <div className="relative order-first h-[min(115vw,440px)] min-h-[380px] w-full overflow-hidden bg-muted sm:h-[500px] lg:order-last lg:h-auto lg:min-h-[600px]">
           <Image
             src={active.image}
             alt={active.alt}
             fill
-            className="object-cover object-top transition-opacity duration-700 ease-in-out"
+            className="object-cover object-top transition-opacity duration-500 ease-[var(--ease-spring)]"
             priority
             fetchPriority="high"
-            sizes="(min-width: 1280px) 50vw, (min-width: 1024px) 50vw, 100vw"
+            sizes="(min-width: 1024px) 50vw, 100vw"
           />
+
+          {slides.length > 1 && (
+            <div
+              role="group"
+              aria-label="Hero slide controls"
+              className="glass-strong absolute right-3.5 bottom-3.5 z-10 flex max-w-[calc(100%-1.75rem)] items-center gap-1 rounded-full px-1.5 py-1 sm:right-5 sm:bottom-5"
+            >
+              <IconButton
+                label="Previous slide"
+                size="sm"
+                variant="ghost"
+                onClick={prevSlide}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+              </IconButton>
+
+              {slides.length <= 4 ? (
+                <div className="flex items-center gap-1">
+                  {slides.map((s, idx) => {
+                    const isActive = idx === safeCurrent;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => selectSlide(idx)}
+                        aria-label={`Slide ${s.num}: ${s.kicker}`}
+                        aria-current={isActive ? "true" : undefined}
+                        className={cn(
+                          "tabular inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full px-2.5 text-xs font-semibold tracking-wider transition-colors",
+                          isActive
+                            ? "bg-foreground text-background"
+                            : "text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {s.num}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="tabular px-3 text-xs font-semibold tracking-wider text-foreground">
+                  {safeCurrent + 1} / {slides.length}
+                </span>
+              )}
+
+              <IconButton
+                label="Next slide"
+                size="sm"
+                variant="ghost"
+                onClick={nextSlide}
+              >
+                <ArrowRight size={16} aria-hidden="true" />
+              </IconButton>
+            </div>
+          )}
         </div>
       </div>
     </section>

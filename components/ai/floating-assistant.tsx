@@ -1,10 +1,20 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { MessageSquareText, Send, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Send, Sparkles, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 
 type ProductCard = {
@@ -22,7 +32,7 @@ type ChatMessage = {
   products?: ProductCard[];
 };
 
-const suggestions = [
+const SUGGESTIONS = [
   "Black outfit under 3000",
   "Best deal for a dress",
   "Formal trouser in charcoal",
@@ -30,11 +40,28 @@ const suggestions = [
 ];
 
 export function FloatingAssistant() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusTimerRef = useRef<number | null>(null);
+  const panelId = useId();
+  const inputId = "assistant-message";
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (pathname.startsWith("/products/") || pathname.startsWith("/checkout")) {
+    return null;
+  }
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -50,13 +77,21 @@ export function FloatingAssistant() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed })
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as {
+        text?: string;
+        error?: string;
+        products?: ProductCard[];
+      } | null;
+      const fallbackMsg = "I could not process that request. Please try again.";
+      const replyText = !res.ok
+        ? (data?.error ?? data?.text ?? fallbackMsg)
+        : (data?.text ?? fallbackMsg);
       setHistory((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: data.text ?? "I couldn't process that. Please try again.",
-          products: data.products ?? []
+          text: replyText,
+          products: res.ok ? (data?.products ?? []) : []
         }
       ]);
     } catch {
@@ -64,71 +99,108 @@ export function FloatingAssistant() {
         ...prev,
         { role: "assistant", text: "Something went wrong. Please try again." }
       ]);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    send(message);
+    void send(message);
   }
 
-  function handleOpen() {
+  function scheduleFocus(fn: () => void, delayMs: number) {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      fn();
+    }, delayMs);
+  }
+
+  function openAssistant() {
     setOpen(true);
-    setTimeout(() => inputRef.current?.focus(), 100);
+    scheduleFocus(() => inputRef.current?.focus(), 60);
+  }
+
+  function closeAssistant(restoreFocus = false) {
+    setOpen(false);
+    if (restoreFocus) {
+      scheduleFocus(() => triggerRef.current?.focus(), 0);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && open) {
+      event.stopPropagation();
+      closeAssistant(true);
+    }
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-50">
+    <div
+      onKeyDown={handleKeyDown}
+      className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-40 flex flex-col items-end lg:right-6 lg:bottom-6"
+    >
       {open && (
         <section
-          aria-label="Shopping assistant"
-          className="mb-3 flex w-[calc(100vw-32px)] max-w-sm flex-col rounded-xl border border-border bg-background shadow-md"
-          style={{ height: "min(600px, 80vh)" }}
+          id={panelId}
+          aria-label="ELARIS AI shopping assistant"
+          className="glass-strong mb-3 flex h-[min(480px,calc(100dvh-180px))] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-[var(--radius-xl)] text-foreground lg:h-[min(580px,calc(100dvh-120px))]"
         >
-          {/* Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-border p-4">
-            <div className="flex items-center gap-2">
-              <MessageSquareText aria-hidden="true" size={18} />
-              <h2 className="text-sm font-semibold">Shopping assistant</h2>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/80 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+              >
+                <Sparkles size={15} />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-foreground leading-tight">
+                  ELARIS AI
+                </h2>
+                <p className="text-xs text-foreground/80 leading-tight">
+                  Catalog, sizing &amp; order help
+                </p>
+              </div>
             </div>
-            <button
-              aria-label="Close assistant"
-              className="rounded-md p-1 hover:bg-muted"
-              onClick={() => setOpen(false)}
-              type="button"
+            <IconButton
+              label="Close assistant"
+              size="sm"
+              variant="ghost"
+              onClick={() => closeAssistant(true)}
             >
-              <X aria-hidden="true" size={18} />
-            </button>
+              <X size={18} aria-hidden="true" />
+            </IconButton>
           </div>
 
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div className="flex-1 space-y-4 overflow-y-auto overscroll-y-contain p-4">
             {history.length === 0 && (
-              <div>
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Ask for products by color, budget, fit, or occasion. I can also help with
-                  size guides, returns, shipping, and order questions.
+              <div className="space-y-4">
+                <p className="text-sm leading-relaxed text-foreground/85">
+                  Ask for garments by color, budget, fit, or occasion. I can also help with
+                  delivery timelines, returns, and order tracking.
                 </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {suggestions.map((s) => (
+                <div className="flex flex-wrap gap-2">
+                  {SUGGESTIONS.map((suggestion) => (
                     <button
-                      key={s}
-                      className="rounded-sm border border-border px-2.5 py-1.5 text-xs hover:bg-muted transition"
-                      onClick={() => send(s)}
+                      key={suggestion}
                       type="button"
+                      onClick={() => void send(suggestion)}
+                      className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-surface px-3.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted cursor-pointer"
                     >
-                      {s}
+                      {suggestion}
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {history.map((msg, i) => (
+            {history.map((msg, index) => (
               <div
-                key={i}
+                key={`${msg.role}-${index}`}
                 className={msg.role === "user" ? "flex justify-end" : "flex justify-start"}
               >
                 <div
@@ -138,15 +210,14 @@ export function FloatingAssistant() {
                       : "max-w-[95%] space-y-3"
                   }
                 >
-                  <p className={msg.role === "assistant" ? "text-sm leading-6" : ""}>{msg.text}</p>
+                  <p className="text-sm leading-relaxed whitespace-pre-line">{msg.text}</p>
 
-                  {/* Product cards in chat */}
                   {msg.products && msg.products.length > 0 && (
-                    <div className="grid gap-2">
+                    <div className="grid gap-2.5">
                       {msg.products.map((product) => (
                         <div
                           key={product.id}
-                          className="rounded-lg border border-border bg-background overflow-hidden"
+                          className="overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface"
                         >
                           {product.image && (
                             <div className="relative aspect-[16/9] bg-muted">
@@ -154,25 +225,36 @@ export function FloatingAssistant() {
                                 src={product.image}
                                 alt={product.name}
                                 fill
-                                className="object-cover"
+                                className="object-cover object-top"
                                 sizes="320px"
                               />
                             </div>
                           )}
-                          <div className="p-3">
-                            <p className="text-sm font-semibold">{product.name}</p>
-                            <p className="mt-0.5 text-sm text-muted-foreground">{product.price}</p>
-                            {!product.available && (
-                              <p className="mt-0.5 text-xs text-danger">Out of stock</p>
-                            )}
-                            <div className="mt-2.5">
+                          <div className="space-y-2 p-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-sm font-semibold text-foreground">
+                                {product.name}
+                              </p>
+                              {!product.available && (
+                                <Badge variant="danger">Sold out</Badge>
+                              )}
+                            </div>
+                            <p className="tabular text-sm font-medium text-foreground">
+                              {product.price}
+                            </p>
+                            <Button
+                              asChild
+                              variant="secondary"
+                              size="md"
+                              className="w-full"
+                            >
                               <Link
                                 href={`/products/${product.slug}`}
-                                className="block w-full rounded-md bg-foreground py-1.5 text-center text-xs font-semibold text-background hover:bg-zinc-800 transition"
+                                onClick={() => setOpen(false)}
                               >
-                                View Product
+                                View product
                               </Link>
-                            </div>
+                            </Button>
                           </div>
                         </div>
                       ))}
@@ -183,58 +265,70 @@ export function FloatingAssistant() {
             ))}
 
             {loading && (
-              <div className="flex justify-start">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Spinner size="sm" /> Thinking…
+              <div className="flex justify-start" role="status" aria-live="polite">
+                <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground">
+                  <Spinner size="sm" />
+                  <span>Thinking…</span>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Input */}
           <form
-            className="flex shrink-0 gap-2 border-t border-border p-3"
             onSubmit={handleSubmit}
+            className="flex shrink-0 items-center gap-2 border-t border-border/80 bg-surface/80 p-3"
           >
-            <label className="sr-only" htmlFor="assistant-message">
-              Message
+            <label htmlFor={inputId} className="sr-only">
+              Ask ELARIS AI
             </label>
             <input
               ref={inputRef}
-              id="assistant-message"
-              className="min-w-0 flex-1 rounded-md border border-border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-1"
+              id={inputId}
+              type="text"
               maxLength={500}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Find a black outfit under 3,000…"
               value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Ask about styles, sizing, or orders…"
+              className="h-11 min-w-0 flex-1 rounded-full border border-border-strong bg-surface px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            <Button disabled={loading || !message.trim()} size="sm" type="submit">
-              <Send aria-hidden="true" size={16} />
-              <span className="sr-only">Send</span>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              disabled={loading || !message.trim()}
+              className="min-w-[44px] shrink-0 px-3.5"
+            >
+              <Send size={16} aria-hidden="true" />
+              <span className="sr-only">Send message</span>
             </Button>
           </form>
         </section>
       )}
 
       <button
-        aria-label={open ? "Close ELARIS AI" : "Ask ELARIS AI"}
-        className="group ml-auto flex items-center gap-3 rounded-full border border-border/80 bg-background py-2 shadow-xl hover:shadow-2xl hover:border-foreground/30 transition-all duration-200 pl-2 pr-2 sm:pr-4"
-        onClick={open ? () => setOpen(false) : handleOpen}
+        ref={triggerRef}
         type="button"
+        onClick={open ? () => closeAssistant(false) : openAssistant}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        className="glass-strong group ml-auto flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-full px-2.5 py-2 text-foreground transition-[transform,box-shadow,border-color] duration-[var(--dur-fast)] ease-[var(--ease-spring)] hover:border-border-strong active:scale-[0.98] sm:pr-4 cursor-pointer"
       >
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-background shrink-0">
-          {open ? (
-            <X size={16} />
-          ) : (
-            <span className="text-sm">✦</span>
-          )}
-        </div>
-        <div className="hidden sm:block text-left">
-          <p className="text-[12px] font-bold text-foreground leading-tight">Ask ELARIS AI</p>
-          <p className="text-[10px] text-muted-foreground leading-tight" aria-hidden="true">Track your order or find styles</p>
-        </div>
-        <span aria-hidden="true" className="hidden sm:inline text-xs text-foreground/70 transition-transform duration-200 group-hover:translate-x-0.5">
-          →
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+        >
+          {open ? <X size={16} /> : <Sparkles size={15} />}
+        </span>
+        <span className="sr-only sm:hidden">
+          {open ? "Close ELARIS AI" : "Ask ELARIS AI"}
+        </span>
+        <span className="hidden text-left sm:block">
+          <span className="block text-xs font-semibold leading-tight text-foreground">
+            {open ? "Close ELARIS AI" : "Ask ELARIS AI"}
+          </span>
+          <span className="block text-[11px] leading-tight text-foreground/80">
+            {open ? "Return to page" : "Style & order help"}
+          </span>
         </span>
       </button>
     </div>
