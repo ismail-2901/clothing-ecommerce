@@ -1,208 +1,158 @@
 "use client";
 
-import { useState } from "react";
-import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+
+function PasswordInput({
+  id,
+  label,
+  value,
+  placeholder,
+  minLength,
+  onChange
+}: {
+  id: string;
+  label: string;
+  value: string;
+  placeholder: string;
+  minLength?: number;
+  onChange: (next: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          required
+          minLength={minLength}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="h-12 w-full rounded-md border border-border-strong bg-surface px-4 pr-12 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+          className="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+        >
+          {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function AdminPasswordChangeForm() {
+  const { toast } = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setSuccess(null);
 
-    if (!currentPassword) {
-      setError("Please enter your current administrative password.");
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters long.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError("New password and confirmation password do not match.");
-      return;
-    }
-
+    if (!currentPassword) return setError("Enter your current password.");
+    if (newPassword.length < 8) return setError("New password must be at least 8 characters.");
+    if (newPassword !== confirmPassword) return setError("Passwords do not match.");
     if (newPassword === currentPassword) {
-      setError("New password must be different from current password.");
-      return;
+      return setError("New password must differ from current password.");
     }
 
     setLoading(true);
-
     try {
       const res = await fetch("/api/admin/auth/change-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          currentPassword,
-          newPassword,
-          confirmPassword
-        })
+        body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
       });
-
-      const data = await res.json();
-
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        throw new Error(data.error || "Failed to update password.");
+        const msg = data?.error ?? "Failed to update password.";
+        setError(msg);
+        toast({ title: "Password update failed", description: msg, tone: "danger" });
+        return;
       }
 
-      setSuccess("Administrative password successfully updated! Your new credentials are now active.");
+      const okMsg = "Administrative password updated successfully.";
+      setSuccess(okMsg);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred.");
+      toast({ title: "Password changed", description: okMsg, tone: "success" });
+    } catch {
+      setError("Network error while updating password.");
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <div className="rounded-xl border border-border bg-background p-6 shadow-sm space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <KeyRound size={16} className="text-foreground" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-              Change Admin Password
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Update your administrative dashboard credentials. Choose a secure password with at least 8 characters.
-          </p>
-        </div>
+    <section className="space-y-5 rounded-[var(--radius-lg)] border border-border bg-surface p-5 sm:p-6">
+      <div className="space-y-1">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <KeyRound size={17} aria-hidden="true" />
+          <span>Change Admin Password</span>
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Use a strong unique passphrase with at least 8 characters.
+        </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400">
-          <AlertCircle size={15} className="shrink-0" />
+        <div role="alert" className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-xs text-danger">
+          <AlertCircle size={15} aria-hidden="true" className="shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-400">
-          <CheckCircle2 size={15} className="shrink-0" />
+        <div role="status" className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-success/25 bg-success/12 px-3.5 py-2.5 text-xs text-success">
+          <CheckCircle2 size={15} aria-hidden="true" className="shrink-0" />
           <span>{success}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4 max-w-lg">
-        {/* Current Password */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-foreground" htmlFor="admin-current-password">
-            Current Password
-          </label>
-          <div className="relative">
-            <input
-              id="admin-current-password"
-              type={showCurrent ? "text" : "password"}
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-              className="h-10 w-full rounded-md border border-border bg-background px-3 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-            />
-            <button
-              type="button"
-              onClick={() => setShowCurrent(!showCurrent)}
-              className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-              aria-label={showCurrent ? "Hide password" : "Show password"}
-            >
-              {showCurrent ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </div>
-        </div>
-
-        {/* New Password */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-foreground" htmlFor="admin-new-password">
-              New Password
-            </label>
-            <span className="text-[11px] text-muted-foreground">Min. 8 characters</span>
-          </div>
-          <div className="relative">
-            <input
-              id="admin-new-password"
-              type={showNew ? "text" : "password"}
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Enter new strong password"
-              className="h-10 w-full rounded-md border border-border bg-background px-3 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-            />
-            <button
-              type="button"
-              onClick={() => setShowNew(!showNew)}
-              className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-              aria-label={showNew ? "Hide password" : "Show password"}
-            >
-              {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </div>
-        </div>
-
-        {/* Confirm New Password */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-bold text-foreground" htmlFor="admin-confirm-password">
-            Confirm New Password
-          </label>
-          <div className="relative">
-            <input
-              id="admin-confirm-password"
-              type={showConfirm ? "text" : "password"}
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter new password"
-              className="h-10 w-full rounded-md border border-border bg-background px-3 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirm(!showConfirm)}
-              className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-              aria-label={showConfirm ? "Hide password" : "Show password"}
-            >
-              {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </div>
-        </div>
-
-        <div className="pt-2">
-          <Button
-            type="submit"
-            disabled={loading}
-            className="h-9 px-5 text-xs font-bold uppercase tracking-wider rounded-md"
-          >
-            {loading ? (
-              <span className="flex items-center gap-2">
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Updating Password...
-              </span>
-            ) : (
-              <span className="flex items-center gap-2">
-                <Lock size={14} /> Update Admin Password
-              </span>
-            )}
-          </Button>
-        </div>
+      <form onSubmit={handleSubmit} className="max-w-lg space-y-4">
+        <PasswordInput
+          id="admin-current-password"
+          label="Current Password"
+          placeholder="Enter current password"
+          value={currentPassword}
+          onChange={setCurrentPassword}
+        />
+        <PasswordInput
+          id="admin-new-password"
+          label="New Password"
+          placeholder="Minimum 8 characters"
+          minLength={8}
+          value={newPassword}
+          onChange={setNewPassword}
+        />
+        <PasswordInput
+          id="admin-confirm-password"
+          label="Confirm New Password"
+          placeholder="Re-enter new password"
+          minLength={8}
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+        />
+        <Button type="submit" variant="primary" size="md" loading={loading}>
+          Update Password
+        </Button>
       </form>
-    </div>
+    </section>
   );
 }
