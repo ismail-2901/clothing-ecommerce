@@ -30,6 +30,7 @@ export default function AdminNotificationsPage() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -71,29 +72,53 @@ export default function AdminNotificationsPage() {
   }, [load]);
 
   async function markAllRead() {
-    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
-    await fetch("/api/admin/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAll: true })
-    }).catch(() => null);
-    window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.map((n) => ({ ...n, read: true })));
+    try {
+      const res = await fetch("/api/admin/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAll: true })
+      });
+      if (!res.ok) throw new Error("Failed");
+      window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    } catch {
+      setItems(prev);
+      setActionError("Could not mark all notifications as read. Please retry.");
+    }
   }
 
   async function markRead(id: string) {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    await fetch("/api/admin/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id })
-    }).catch(() => null);
-    window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    try {
+      const res = await fetch("/api/admin/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      if (!res.ok) throw new Error("Failed");
+      window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    } catch {
+      setItems(prev);
+      setActionError("Could not mark notification as read. Please retry.");
+    }
   }
 
   async function removeItem(id: string) {
-    setItems((prev) => prev.filter((n) => n.id !== id));
-    await fetch(`/api/admin/notifications?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
-    window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.filter((n) => n.id !== id));
+    try {
+      const res = await fetch(`/api/admin/notifications?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed");
+      window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
+    } catch {
+      setItems(prev);
+      setActionError("Could not remove notification. Please retry.");
+    }
   }
 
   const unreadCount = items.filter((n) => !n.read).length;
@@ -121,6 +146,12 @@ export default function AdminNotificationsPage() {
           </>
         }
       />
+
+      {actionError && (
+        <div role="alert" className="rounded-[var(--radius-md)] border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">
+          {actionError}
+        </div>
+      )}
 
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {["ALL", "ORDER", "STOCK", "SECURITY", "REVIEW"].map((tab) => (

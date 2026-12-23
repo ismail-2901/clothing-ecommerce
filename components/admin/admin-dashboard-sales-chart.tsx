@@ -25,7 +25,7 @@ export function AdminDashboardSalesChart() {
     fetch(`/api/admin/analytics/sales?period=${encodeURIComponent(selectedPeriod)}`, {
       signal: controller.signal
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((json: { points?: DataPoint[] } | null) => {
         if (!controller.signal.aborted) {
           setData(Array.isArray(json?.points) ? json.points : []);
@@ -109,7 +109,7 @@ export function AdminDashboardSalesChart() {
                 setSelectedPeriod(period);
               }}
               className={cn(
-                "inline-flex min-h-[36px] items-center rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer",
+                "inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer",
                 selectedPeriod === period
                   ? "bg-surface text-foreground shadow-[var(--shadow-sm)]"
                   : "text-muted-foreground hover:text-foreground"
@@ -165,7 +165,7 @@ export function AdminDashboardSalesChart() {
                 tabIndex={0}
                 role="button"
                 aria-label={`${p.data.label}: ${formatMoney(p.data.revenue)}, ${p.data.orders} orders`}
-                className="cursor-pointer focus:outline-none"
+                className="cursor-pointer outline-none focus-visible:[&>circle]:stroke-[var(--ring)] focus-visible:[&>circle]:stroke-[3]"
               >
                 <rect
                   x={p.x - chartW / safeData.length / 2}

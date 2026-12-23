@@ -180,6 +180,8 @@ function AdminSettingsInner() {
         return setErrorMsg(data?.error ?? "Failed to save settings.");
       }
       if (data?.updatedAt) setLastUpdatedAt(data.updatedAt);
+      setConflictAt(null);
+      setErrorMsg(null);
       toast({ title: "Settings saved", description: "Store configuration updated.", tone: "success" });
     } catch {
       setErrorMsg("Network error saving settings.");
@@ -272,7 +274,7 @@ function AdminSettingsInner() {
               <div className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 text-sm sm:p-6">
                 <p className="font-semibold text-foreground">Default Locale &amp; Currency</p>
                 <p className="text-muted-foreground">
-                  English (`en-BD`) · Bangladeshi Taka (`৳` BDT). Layout structure supports future Bangla localization.
+                  English (en-BD) · Bangladeshi Taka (৳ BDT). Layout structure supports future Bangla localization.
                 </p>
               </div>
             )
