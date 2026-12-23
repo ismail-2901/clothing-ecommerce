@@ -7,26 +7,31 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AdminHeroSlidesManager } from "@/components/admin/admin-hero-slides-manager";
+import { ToastProvider } from "@/components/ui/toast";
 
 describe("AdminHeroSlidesManager mobile slide actions", () => {
   it("keeps delete control visible and touch-sized on mobile", () => {
     const html = renderToStaticMarkup(
-      React.createElement(AdminHeroSlidesManager, {
-        initialSlides: [{
-          id: "slide-1",
-          num: "01",
-          kicker: "New Season",
-          headline: ["Wear Your", "Story"],
-          subline: "Made for you.",
-          ctaText: "Shop Now",
-          ctaHref: "/shop",
-          image: "/hero.jpg",
-          alt: "Hero",
-          badgeDiscount: "",
-          badgeNote: "",
-          isActive: true
-        }]
-      })
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(AdminHeroSlidesManager, {
+          initialSlides: [{
+            id: "slide-1",
+            num: "01",
+            kicker: "New Season",
+            headline: ["Wear Your", "Story"],
+            subline: "Made for you.",
+            ctaText: "Shop Now",
+            ctaHref: "/shop",
+            image: "/hero.jpg",
+            alt: "Hero",
+            badgeDiscount: "",
+            badgeNote: "",
+            isActive: true
+          }]
+        })
+      )
     );
 
     const deleteButton = html.match(/<button[^>]*aria-label="Delete slide"[^>]*>/)?.[0];

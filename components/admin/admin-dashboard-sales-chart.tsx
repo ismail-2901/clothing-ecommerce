@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { TrendingUp, ShoppingCart, Calendar } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ShoppingCart, TrendingUp } from "lucide-react";
 import { formatMoney } from "@/lib/utils/money";
+import { cn } from "@/lib/utils/cn";
 
 type DataPoint = {
   label: string;
@@ -10,350 +11,198 @@ type DataPoint = {
   orders: number;
 };
 
-const periods = ["7 Days", "30 Days", "90 Days", "1 Year"] as const;
-type PeriodType = typeof periods[number];
+const PERIODS = ["7 Days", "30 Days", "90 Days", "1 Year"] as const;
+type PeriodType = (typeof PERIODS)[number];
 
 export function AdminDashboardSalesChart() {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>("7 Days");
-  const [activePoint, setActivePoint] = useState<DataPoint | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [data, setData] = useState<DataPoint[]>([]);
   const [loading, setLoading] = useState(true);
-  const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadSales() {
-      try {
-        setLoading(true);
-        const res = await fetch(
-          `/api/admin/analytics/sales?period=${encodeURIComponent(selectedPeriod)}`
-        );
-        if (!res.ok) throw new Error("Failed to fetch");
-        const json = await res.json();
-        if (!cancelled && Array.isArray(json.points)) {
-          setData(json.points);
+    const controller = new AbortController();
+    fetch(`/api/admin/analytics/sales?period=${encodeURIComponent(selectedPeriod)}`, {
+      signal: controller.signal
+    })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((json: { points?: DataPoint[] } | null) => {
+        if (!controller.signal.aborted) {
+          setData(Array.isArray(json?.points) ? json.points : []);
+          setLoading(false);
         }
-      } catch (err) {
-        if (!cancelled) {
-          console.error("[SalesChart] Failed to load sales:", err);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
           setData([]);
+          setLoading(false);
         }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+      });
 
-    void loadSales();
-
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [selectedPeriod]);
 
   const safeData: DataPoint[] =
     data.length > 0
       ? data
-      : [
-          { label: "P1", revenue: 0, orders: 0 },
-          { label: "P2", revenue: 0, orders: 0 },
-          { label: "P3", revenue: 0, orders: 0 },
-          { label: "P4", revenue: 0, orders: 0 },
-          { label: "P5", revenue: 0, orders: 0 },
-          { label: "P6", revenue: 0, orders: 0 },
-          { label: "P7", revenue: 0, orders: 0 }
-        ];
+      : ["P1", "P2", "P3", "P4", "P5", "P6", "P7"].map((label) => ({
+          label,
+          revenue: 0,
+          orders: 0
+        }));
 
   const totalRevenue = safeData.reduce((sum, d) => sum + d.revenue, 0);
   const totalOrders = safeData.reduce((sum, d) => sum + d.orders, 0);
   const maxRevenue = Math.max(...safeData.map((d) => d.revenue), 100);
+  const activePoint = activeIndex !== null ? safeData[activeIndex] ?? null : null;
 
-  // SVG dimensions & margins
-  const height = 240;
   const width = 640;
-  const paddingLeft = 56;
-  const paddingRight = 24;
-  const paddingTop = 28;
-  const paddingBottom = 36;
-  const chartW = width - paddingLeft - paddingRight;
-  const chartH = height - paddingTop - paddingBottom;
+  const height = 220;
+  const padL = 16;
+  const padR = 16;
+  const padT = 20;
+  const padB = 34;
+  const chartW = width - padL - padR;
+  const chartH = height - padT - padB;
 
-  // Build coordinates for each data point
-  const points = safeData.map((d, i) => {
-    const x = paddingLeft + (i / (safeData.length - 1 || 1)) * chartW;
-    const y =
-      maxRevenue > 0
-        ? height - paddingBottom - (d.revenue / maxRevenue) * chartH
-        : height - paddingBottom;
-    return { x, y, data: d, index: i };
-  });
+  const points = safeData.map((d, i) => ({
+    x: padL + (i / (safeData.length - 1 || 1)) * chartW,
+    y: padT + chartH - (d.revenue / maxRevenue) * chartH,
+    data: d,
+    index: i
+  }));
 
-  // Smooth cubic bezier spline
-  const pathD = points.reduce((acc, p, i) => {
-    if (i === 0) return `M ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-    const prev = points[i - 1];
-    const cx1 = ((prev.x + p.x) / 2).toFixed(1);
-    const cx2 = cx1;
-    return `${acc} C ${cx1},${prev.y.toFixed(1)} ${cx2},${p.y.toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-  }, "");
-
-  const lastPoint = points[points.length - 1];
-  const firstPoint = points[0];
-  const baselineY = height - paddingBottom;
-  const areaD = `${pathD} L ${lastPoint?.x || 0},${baselineY} L ${firstPoint?.x || 0},${baselineY} Z`;
-
-  // Y-axis grid ticks (4 intervals)
-  const yTicks = [1, 0.66, 0.33, 0].map((ratio) => {
-    const val = Math.round(maxRevenue * ratio);
-    const y = paddingTop + (1 - ratio) * chartH;
-    return { val, y };
-  });
-
-  const activeCoord =
-    activeIndex !== null && points[activeIndex] ? points[activeIndex] : null;
+  const linePath = points
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
+  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + chartH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + chartH).toFixed(1)} Z`;
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
-      {/* Chart Header & Controls */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-foreground tracking-tight">
-              Sales Revenue &amp; Trends
-            </h2>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live
+    <section className="rounded-[var(--radius-lg)] border border-border bg-surface p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Revenue Trend
+          </p>
+          <div className="flex flex-wrap items-baseline gap-3">
+            <p className="tabular text-2xl font-semibold text-foreground">
+              {formatMoney(activePoint ? activePoint.revenue : totalRevenue)}
+            </p>
+            <span className="tabular inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              <ShoppingCart size={12} aria-hidden="true" />
+              {activePoint ? activePoint.orders : totalOrders} orders
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Historical sales volume and order frequency across the selected window
+          <p className="text-xs text-muted-foreground">
+            {activePoint ? `Selected period: ${activePoint.label}` : `Showing ${selectedPeriod}`}
           </p>
         </div>
 
-        {/* Period Selector Tabs */}
-        <div className="flex items-center rounded-lg border border-border bg-stone-50 p-1 text-xs self-start sm:self-auto shadow-2xs">
-          {periods.map((p) => {
-            const isSelected = selectedPeriod === p;
+        <div className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-muted p-1">
+          {PERIODS.map((period) => (
+            <button
+              key={period}
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setActiveIndex(null);
+                setSelectedPeriod(period);
+              }}
+              className={cn(
+                "inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer",
+                selectedPeriod === period
+                  ? "bg-surface text-foreground shadow-[var(--shadow-sm)]"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {period}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={cn("relative w-full transition-opacity", loading && "opacity-60")}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={`Sales revenue trend over ${selectedPeriod}`}
+          className="h-[220px] w-full overflow-visible"
+        >
+          {[0, 0.25, 0.5, 0.75, 1].map((step) => {
+            const y = padT + chartH * step;
             return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => {
-                  setSelectedPeriod(p);
-                  setActivePoint(null);
-                  setActiveIndex(null);
-                }}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-white text-foreground shadow-xs font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {p}
-              </button>
+              <line
+                key={step}
+                x1={padL}
+                x2={width - padR}
+                y1={y}
+                y2={y}
+                stroke="var(--border)"
+                strokeDasharray={step === 1 ? undefined : "4 4"}
+              />
             );
           })}
-        </div>
-      </div>
 
-      {/* Period Quick Metrics Strip */}
-      <div className="mt-4 flex flex-wrap items-center gap-4 sm:gap-8 border-y border-border/60 py-3 text-xs">
-        <div>
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {activePoint ? `Selected (${activePoint.label})` : `${selectedPeriod} Revenue`}
-          </span>
-          <span className="text-sm sm:text-base font-bold text-foreground tabular-nums">
-            {activePoint ? formatMoney(activePoint.revenue) : formatMoney(totalRevenue)}
-          </span>
-        </div>
+          <path d={areaPath} fill="var(--accent)" fillOpacity="0.12" />
+          <path
+            d={linePath}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
 
-        <div className="border-l border-border/80 pl-4 sm:pl-8">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {activePoint ? `Orders on ${activePoint.label}` : `${selectedPeriod} Orders`}
-          </span>
-          <span className="text-sm sm:text-base font-bold text-foreground tabular-nums">
-            {activePoint ? `${activePoint.orders} orders` : `${totalOrders} orders`}
-          </span>
-        </div>
-
-        <div className="border-l border-border/80 pl-4 sm:pl-8 hidden md:block">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            Average Basket / AOV
-          </span>
-          <span className="text-sm sm:text-base font-bold text-foreground tabular-nums">
-            {activePoint && activePoint.orders > 0
-              ? formatMoney(Math.round(activePoint.revenue / activePoint.orders))
-              : totalOrders > 0
-              ? formatMoney(Math.round(totalRevenue / totalOrders))
-              : "৳0"}
-          </span>
-        </div>
-      </div>
-
-      {/* Interactive SVG Chart Canvas */}
-      <div className="relative mt-4 w-full">
-        {loading ? (
-          <div className="flex h-56 w-full items-center justify-center rounded-lg bg-stone-50 animate-pulse text-xs text-muted-foreground font-medium">
-            Loading sales data...
-          </div>
-        ) : (
-          <div className="relative w-full overflow-hidden">
-            <svg
-              ref={svgRef}
-              viewBox={`0 0 ${width} ${height}`}
-              className="w-full h-auto overflow-visible select-none"
-              onMouseLeave={() => {
-                setActivePoint(null);
-                setActiveIndex(null);
-              }}
-            >
-              <defs>
-                <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#111827" stopOpacity="0.14" />
-                  <stop offset="85%" stopColor="#111827" stopOpacity="0.02" />
-                  <stop offset="100%" stopColor="#111827" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              {/* Horizontal Grid Lines & Y-Axis Labels */}
-              {yTicks.map(({ val, y }, idx) => (
-                <g key={idx}>
-                  <line
-                    x1={paddingLeft}
-                    y1={y}
-                    x2={width - paddingRight}
-                    y2={y}
-                    stroke="#E5E7EB"
-                    strokeDasharray="3 3"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={paddingLeft - 8}
-                    y={y + 3.5}
-                    textAnchor="end"
-                    className="fill-muted-foreground text-[9.5px] font-medium tabular-nums font-mono"
-                  >
-                    ৳{val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}
-                  </text>
-                </g>
-              ))}
-
-              {/* Area Under Curve */}
-              <path d={areaD} fill="url(#salesGradient)" />
-
-              {/* Primary Curve Stroke */}
-              <path
-                d={pathD}
-                fill="none"
-                stroke="#111827"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {/* Vertical Crosshair Line on Active Point */}
-              {activeCoord && (
-                <line
-                  x1={activeCoord.x}
-                  y1={paddingTop}
-                  x2={activeCoord.x}
-                  y2={baselineY}
-                  stroke="#111827"
-                  strokeWidth="1.25"
-                  strokeDasharray="2 2"
-                  strokeOpacity="0.5"
-                />
-              )}
-
-              {/* Interactive Point Markers & X-Axis Labels */}
-              {points.map((p, i) => {
-                const isHovered = activeIndex === i;
-                return (
-                  <g
-                    key={i}
-                    className="cursor-pointer"
-                    onMouseEnter={() => {
-                      setActivePoint(p.data);
-                      setActiveIndex(i);
-                    }}
-                  >
-                    {/* Invisible widened hit target */}
-                    <rect
-                      x={p.x - 14}
-                      y={paddingTop}
-                      width={28}
-                      height={chartH}
-                      fill="transparent"
-                    />
-
-                    {/* Outer glow ring when active */}
-                    {isHovered && (
-                      <circle
-                        cx={p.x}
-                        cy={p.y}
-                        r="8"
-                        className="fill-stone-900/15 animate-ping"
-                      />
-                    )}
-
-                    {/* Point Dot */}
-                    <circle
-                      cx={p.x}
-                      cy={p.y}
-                      r={isHovered ? 5.5 : 3.5}
-                      className={`transition-all duration-150 ${
-                        isHovered
-                          ? "fill-stone-900 stroke-2 stroke-white shadow-sm"
-                          : "fill-white stroke-2 stroke-stone-900 hover:fill-stone-900"
-                      }`}
-                    />
-
-                    {/* X-Axis Tick Label */}
-                    <text
-                      x={p.x}
-                      y={height - 10}
-                      textAnchor="middle"
-                      className={`text-[10px] tabular-nums font-medium transition-colors ${
-                        isHovered
-                          ? "fill-stone-950 font-bold"
-                          : "fill-muted-foreground"
-                      }`}
-                    >
-                      {p.data.label}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Floating Tooltip Card */}
-            {activeCoord && activePoint && (
-              <div
-                className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-stone-950 px-3 py-2 text-white shadow-lg text-left"
-                style={{
-                  left: `${(activeCoord.x / width) * 100}%`,
-                  top: `${Math.max(12, (activeCoord.y / height) * 100 - 4)}%`
-                }}
+          {points.map((p) => {
+            const active = activeIndex === p.index;
+            return (
+              <g
+                key={p.data.label + p.index}
+                onMouseEnter={() => setActiveIndex(p.index)}
+                onMouseLeave={() => setActiveIndex(null)}
+                onFocus={() => setActiveIndex(p.index)}
+                onBlur={() => setActiveIndex(null)}
+                tabIndex={0}
+                role="button"
+                aria-label={`${p.data.label}: ${formatMoney(p.data.revenue)}, ${p.data.orders} orders`}
+                className="cursor-pointer outline-none focus-visible:[&>circle]:stroke-[var(--ring)] focus-visible:[&>circle]:stroke-[3]"
               >
-                <div className="flex items-center justify-between gap-3 text-[10px] text-stone-400 font-semibold uppercase tracking-wider border-b border-stone-800 pb-1">
-                  <span>{activePoint.label}</span>
-                  <span>{selectedPeriod}</span>
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-4 text-xs font-bold tabular-nums">
-                  <span className="text-stone-300 font-normal">Revenue:</span>
-                  <span className="text-white">{formatMoney(activePoint.revenue)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-4 text-xs font-bold tabular-nums">
-                  <span className="text-stone-300 font-normal">Orders:</span>
-                  <span className="text-white">{activePoint.orders}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+                <rect
+                  x={p.x - chartW / safeData.length / 2}
+                  y={padT}
+                  width={chartW / safeData.length}
+                  height={chartH}
+                  fill="transparent"
+                />
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={active ? 6 : 3.5}
+                  fill="var(--accent)"
+                  stroke="var(--surface)"
+                  strokeWidth="2"
+                />
+                <text
+                  x={p.x}
+                  y={height - 10}
+                  textAnchor="middle"
+                  fill="var(--muted-foreground)"
+                  fontSize="11"
+                >
+                  {p.data.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
       </div>
-    </div>
+
+      {data.length === 0 && !loading && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <TrendingUp size={13} aria-hidden="true" />
+          <span>No paid or confirmed orders recorded inside this window.</span>
+        </p>
+      )}
+    </section>
   );
 }

@@ -1,18 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Bell,
-  CheckCircle2,
-  AlertTriangle,
-  ShoppingBag,
-  ShieldAlert,
-  Star,
-  Check,
-  Trash2,
-  RefreshCw
-} from "lucide-react";
+import { AlertTriangle, Bell, Check, CheckCheck, RefreshCw, ShieldAlert, ShoppingBag, Star, Trash2 } from "lucide-react";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { cn } from "@/lib/utils/cn";
 
 type NotificationItem = {
   id: string;
@@ -22,330 +17,198 @@ type NotificationItem = {
   time: string;
   read: boolean;
   link: string;
-  createdAt?: string;
 };
 
-export default function AdminNotificationsPage() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("ALL");
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [smsAlerts, setSmsAlerts] = useState(true);
-  const [fraudAlerts, setFraudAlerts] = useState(true);
+function getMeta(type: NotificationItem["type"]) {
+  if (type === "ORDER") return { icon: ShoppingBag, cls: "bg-accent/12 text-accent" };
+  if (type === "STOCK") return { icon: AlertTriangle, cls: "bg-warning/12 text-warning" };
+  if (type === "SECURITY") return { icon: ShieldAlert, cls: "bg-danger/12 text-danger" };
+  return { icon: Star, cls: "bg-muted text-foreground" };
+}
 
-  const fetchNotifications = useCallback(async (isSilent = false) => {
+export default function AdminNotificationsPage() {
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [filter, setFilter] = useState("ALL");
+  const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      if (!isSilent) setLoading(true);
-      const res = await fetch("/api/admin/notifications");
+      const res = await fetch("/api/admin/notifications", { signal });
       if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.notifications)) {
-        setNotifications(data.notifications);
+      const data = (await res.json().catch(() => null)) as { notifications?: NotificationItem[] } | null;
+      if (!signal?.aborted && Array.isArray(data?.notifications)) {
+        setItems(data.notifications);
       }
     } catch {
-      // Background poll failure
+      // ignore abort/transient errors
     } finally {
-      if (!isSilent) setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount
-    fetchNotifications();
-    const interval = setInterval(() => {
-      fetchNotifications(true);
-    }, 5000);
+    const controller = new AbortController();
+    fetch("/api/admin/notifications", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((data: { notifications?: NotificationItem[] } | null) => {
+        if (!controller.signal.aborted && Array.isArray(data?.notifications)) {
+          setItems(data.notifications);
+        }
+      })
+      .catch(() => {
+        // ignore abort/transient errors
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 15_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(id);
+    };
+  }, [load]);
 
-    return () => clearInterval(interval);
-  }, [fetchNotifications]);
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  const markAllRead = async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  async function markAllRead() {
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.map((n) => ({ ...n, read: true })));
     try {
-      await fetch("/api/admin/notifications", {
+      const res = await fetch("/api/admin/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ markAll: true })
       });
+      if (!res.ok) throw new Error("Failed");
       window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
     } catch {
-      // Non-critical
+      setItems(prev);
+      setActionError("Could not mark all notifications as read. Please retry.");
     }
-  };
+  }
 
-  const markRead = async (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+  async function markRead(id: string) {
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.map((n) => (n.id === id ? { ...n, read: true } : n)));
     try {
-      await fetch("/api/admin/notifications", {
+      const res = await fetch("/api/admin/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id })
       });
+      if (!res.ok) throw new Error("Failed");
       window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
     } catch {
-      // Non-critical
+      setItems(prev);
+      setActionError("Could not mark notification as read. Please retry.");
     }
-  };
+  }
 
-  const removeNotification = async (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  async function removeItem(id: string) {
+    setActionError(null);
+    const prev = items;
+    setItems((curr) => curr.filter((n) => n.id !== id));
     try {
-      await fetch(`/api/admin/notifications?id=${encodeURIComponent(id)}`, {
-        method: "DELETE"
-      });
+      const res = await fetch(`/api/admin/notifications?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed");
       window.dispatchEvent(new CustomEvent("admin-notifications-refresh"));
     } catch {
-      // Non-critical
+      setItems(prev);
+      setActionError("Could not remove notification. Please retry.");
     }
-  };
+  }
 
-  const filtered = notifications.filter((n) => {
-    if (filter === "ALL") return true;
-    return n.type === filter;
-  });
+  const unreadCount = items.filter((n) => !n.read).length;
+  const filtered = filter === "ALL" ? items : items.filter((n) => n.type === filter);
 
   return (
-    <div className="space-y-8">
-      {/* Top Header Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Notification Center
-            </h1>
+    <div className="space-y-6">
+      <AdminPageHeader
+        eyebrow="System"
+        title="Notifications"
+        description={unreadCount > 0 ? `${unreadCount} unread operational alert(s).` : "All caught up."}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Notifications" }]}
+        actions={
+          <>
+            <Button type="button" variant="outline" size="md" onClick={() => void load()}>
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>Refresh</span>
+            </Button>
             {unreadCount > 0 && (
-              <span className="rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600 animate-pulse">
-                {unreadCount} Unread
-              </span>
+              <Button type="button" variant="primary" size="md" onClick={markAllRead}>
+                <CheckCheck size={15} aria-hidden="true" />
+                <span>Mark All Read</span>
+              </Button>
             )}
-          </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Live store event feeds, instant customer checkout alerts, low stock warnings, and courier tracking
-          </p>
-        </div>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fetchNotifications(false)}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition"
-            title="Refresh now"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-            <span>Sync</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={markAllRead}
-            disabled={unreadCount === 0}
-            className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted/40 transition disabled:opacity-50"
-          >
-            <Check size={14} />
-            <span>Mark All as Read</span>
-          </button>
+      {actionError && (
+        <div role="alert" className="rounded-[var(--radius-md)] border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">
+          {actionError}
         </div>
+      )}
+
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {["ALL", "ORDER", "STOCK", "SECURITY", "REVIEW"].map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setFilter(tab)}
+            className={cn(
+              "inline-flex min-h-[44px] shrink-0 items-center rounded-full border px-3.5 text-xs font-semibold cursor-pointer",
+              filter === tab
+                ? "border-foreground bg-foreground text-background"
+                : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground"
+            )}
+          >
+            {tab}
+          </button>
+        ))}
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-border bg-background p-5 shadow-sm">
-          <p className="text-xs font-medium text-muted-foreground">Total Store Alerts</p>
-          <p className="mt-2 text-2xl font-black text-foreground">{notifications.length}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Recorded in activity feed</p>
-        </div>
-        <div className="rounded-xl border border-border bg-background p-5 shadow-sm">
-          <p className="text-xs font-medium text-muted-foreground">Unread Pending</p>
-          <p className="mt-2 text-2xl font-black text-rose-600">{unreadCount}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Awaiting staff review</p>
-        </div>
-        <div className="rounded-xl border border-border bg-background p-5 shadow-sm">
-          <p className="text-xs font-medium text-muted-foreground">Order Updates</p>
-          <p className="mt-2 text-2xl font-black text-foreground">
-            {notifications.filter((n) => n.type === "ORDER").length}
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Real-time checkout feeds</p>
-        </div>
-        <div className="rounded-xl border border-border bg-background p-5 shadow-sm">
-          <p className="text-xs font-medium text-muted-foreground">Inventory &amp; Security</p>
-          <p className="mt-2 text-2xl font-black text-amber-600">
-            {notifications.filter((n) => n.type === "STOCK" || n.type === "SECURITY").length}
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Restock and fraud alerts</p>
-        </div>
-      </div>
-
-      {/* Two-Column Split: Notification Feed (Left) + Notification Preferences (Right) */}
-      <div className="grid gap-8 grid-cols-1 lg:grid-cols-[2fr_1.1fr] items-start">
-        {/* Left Column: Feed */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {[
-              { label: "All Alerts", value: "ALL" },
-              { label: "Orders", value: "ORDER" },
-              { label: "Stock Alerts", value: "STOCK" },
-              { label: "Security & Risk", value: "SECURITY" },
-              { label: "Reviews", value: "REVIEW" },
-            ].map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setFilter(tab.value)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
-                  filter === tab.value
-                    ? "bg-foreground text-background shadow-sm"
-                    : "border border-border text-muted-foreground hover:text-foreground"
-                }`}
+      {!loading && filtered.length === 0 ? (
+        <EmptyState icon={Bell} title="No notifications" description="Order, stock, and security events will appear here." />
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface">
+          {filtered.map((item) => {
+            const { icon: Icon, cls } = getMeta(item.type);
+            return (
+              <li
+                key={item.id}
+                className={cn("flex flex-wrap items-start justify-between gap-3 p-4 sm:px-5", !item.read && "bg-accent/5")}
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-3">
-            {filtered.length === 0 && (
-              <div className="rounded-xl border border-dashed border-border bg-background p-10 text-center space-y-2">
-                <Bell size={24} className="mx-auto text-muted-foreground/60" />
-                <p className="text-sm font-semibold text-foreground">No notifications found</p>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  {filter === "ALL"
-                    ? "New orders, stock warnings, and transaction activities will arrive here in real time."
-                    : `No alerts matching the "${filter}" filter at this moment.`}
-                </p>
-              </div>
-            )}
-
-            {filtered.map((n) => {
-              const Icon =
-                n.type === "ORDER"
-                  ? ShoppingBag
-                  : n.type === "STOCK"
-                  ? AlertTriangle
-                  : n.type === "SECURITY"
-                  ? ShieldAlert
-                  : Star;
-
-              const iconBg =
-                n.type === "ORDER"
-                  ? "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
-                  : n.type === "STOCK"
-                  ? "bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400"
-                  : n.type === "SECURITY"
-                  ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
-                  : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400";
-
-              return (
-                <div
-                  key={n.id}
-                  className={`rounded-xl border p-4 shadow-sm transition-all flex items-start justify-between gap-4 ${
-                    n.read
-                      ? "border-border bg-background"
-                      : "border-blue-500/40 bg-blue-50/20 dark:bg-blue-950/10"
-                  }`}
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
-                      <Icon size={18} />
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs font-bold text-foreground">{n.title}</h4>
-                        {!n.read && (
-                          <span className="h-2 w-2 rounded-full bg-rose-500 ring-2 ring-background animate-pulse" />
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {n.description}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground/80 font-medium">
-                        {n.time}
-                      </p>
-                    </div>
+                <Link href={item.link || "/admin"} onClick={() => !item.read && void markRead(item.id)} className="flex min-w-0 flex-1 items-start gap-3">
+                  <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", cls)}>
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className={cn("text-sm text-foreground", !item.read ? "font-semibold" : "font-medium")}>
+                      {item.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{item.description}</p>
+                    <p className="tabular text-[11px] text-muted-foreground">{item.time}</p>
                   </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Link
-                      href={n.link}
-                      onClick={() => markRead(n.id)}
-                      className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-muted transition"
-                    >
-                      View
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => removeNotification(n.id)}
-                      className="rounded p-1 text-muted-foreground hover:text-rose-600 transition"
-                      title="Dismiss"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
+                </Link>
+                <div className="flex items-center gap-1">
+                  {!item.read && (
+                    <IconButton label="Mark as read" variant="ghost" onClick={() => void markRead(item.id)}>
+                      <Check size={15} aria-hidden="true" />
+                    </IconButton>
+                  )}
+                  <IconButton label="Delete notification" variant="ghost" onClick={() => void removeItem(item.id)} className="text-danger hover:bg-danger/10">
+                    <Trash2 size={15} aria-hidden="true" />
+                  </IconButton>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right Column: Notification Preferences */}
-        <div className="rounded-xl border border-border bg-background p-6 shadow-sm space-y-6">
-          <div className="flex items-center gap-2">
-            <Bell size={16} className="text-foreground" />
-            <h3 className="text-base font-bold text-foreground">Delivery Channels</h3>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Configure how staff and customers receive transactional updates
-          </p>
-
-          <div className="space-y-4 divide-y divide-border/60">
-            <div className="pt-3 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-foreground">Customer Email Confirmations</p>
-                <p className="text-[11px] text-muted-foreground">Send receipt &amp; tracking info on checkout</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={emailAlerts}
-                onChange={(e) => setEmailAlerts(e.target.checked)}
-                className="h-4 w-4 rounded accent-foreground"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-foreground">SMS Delivery Tracking (BD)</p>
-                <p className="text-[11px] text-muted-foreground">OTP on delivery and bKash transaction alerts</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={smsAlerts}
-                onChange={(e) => setSmsAlerts(e.target.checked)}
-                className="h-4 w-4 rounded accent-foreground"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-foreground">Critical Admin Telegram / Email</p>
-                <p className="text-[11px] text-muted-foreground">Immediate alerts on stockout or fraud holds</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={fraudAlerts}
-                onChange={(e) => setFraudAlerts(e.target.checked)}
-                className="h-4 w-4 rounded accent-foreground"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-dashed border-border p-3 text-[11px] text-muted-foreground">
-            Real-time feed is active · Synchronizing with PostgreSQL store events every 5 seconds.
-          </div>
-        </div>
-      </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

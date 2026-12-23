@@ -1,52 +1,56 @@
 "use client";
 
 import { useState } from "react";
-import { Printer, FileText, Truck, Copy, Check } from "lucide-react";
-import { AdminOrderDocuments, type PrintableOrder } from "@/components/admin/admin-order-documents";
+import { Check, Copy, FileText, Truck } from "lucide-react";
+import {
+  AdminOrderDocuments,
+  type PrintableOrder
+} from "@/components/admin/admin-order-documents";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 export function AdminOrderDetailActions({ order }: { order: PrintableOrder }) {
-  const [activeModal, setActiveModal] = useState<"invoice" | "pathao" | "steadfast" | "redx" | null>(
-    null
-  );
+  const { toast } = useToast();
+  const [activeModal, setActiveModal] = useState<
+    "invoice" | "pathao" | "steadfast" | "redx" | null
+  >(null);
   const [copied, setCopied] = useState(false);
 
-  const copyOrderId = () => {
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(order.orderNumber);
+  async function copyOrderId() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(order.orderNumber);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      toast({
+        title: "Order ID copied",
+        description: `#${order.orderNumber}`,
+        tone: "success"
+      });
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast({
+        title: "Copy failed",
+        description: `Copy manually: #${order.orderNumber}`,
+        tone: "danger"
+      });
     }
-  };
+  }
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={copyOrderId}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition shadow-xs"
-        >
-          {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+        <Button type="button" variant="outline" size="md" onClick={copyOrderId}>
+          {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
           <span>{copied ? "Copied" : "Copy ID"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveModal("invoice")}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition shadow-xs"
-        >
-          <FileText size={13} />
-          <span>Print Invoice</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveModal("pathao")}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-3.5 py-1.5 text-xs font-bold text-background hover:bg-foreground/90 transition shadow-xs"
-        >
-          <Truck size={13} />
-          <span>Courier Consignment</span>
-        </button>
+        </Button>
+        <Button type="button" variant="outline" size="md" onClick={() => setActiveModal("invoice")}>
+          <FileText size={15} aria-hidden="true" />
+          <span>Invoice</span>
+        </Button>
+        <Button type="button" variant="primary" size="md" onClick={() => setActiveModal("pathao")}>
+          <Truck size={15} aria-hidden="true" />
+          <span>Courier Label</span>
+        </Button>
       </div>
 
       {activeModal && (
@@ -59,4 +63,3 @@ export function AdminOrderDetailActions({ order }: { order: PrintableOrder }) {
     </>
   );
 }
-

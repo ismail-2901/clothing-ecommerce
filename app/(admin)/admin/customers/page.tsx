@@ -130,5 +130,5 @@ export default async function AdminCustomersPage({ searchParams }: PageProps) {
     };
   });
 
-  return <AdminCustomersManager customers={customers} />;
+  return <AdminCustomersManager customers={customers} initialQuery={q} />;
 }

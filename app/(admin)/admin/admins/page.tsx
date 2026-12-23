@@ -1,24 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import {
-  ShieldCheck,
-  UserPlus,
-  Mail,
-  Lock,
-  CheckCircle2,
-  Trash2,
-  Edit,
-  X,
-  Users,
-  Search,
-  AlertTriangle,
-  RefreshCw,
-  KeyRound,
-  Copy,
-  Check
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { AlertTriangle, Check, Copy, RefreshCw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { AdminDataTable } from "@/components/admin/admin-data-table";
+import { AdminKpiCard } from "@/components/admin/admin-kpi-card";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Sheet } from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/toast";
 
 type StaffMember = {
   id: string;
@@ -34,60 +28,98 @@ type StaffMember = {
 };
 
 export default function AdminStaffPage() {
+  const { toast } = useToast();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [callerRole, setCallerRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [roleFilter, setRoleFilter] = useState("ALL");
 
-  // Invite modal state
-  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"STORE_MANAGER" | "SUPER_ADMIN">("STORE_MANAGER");
   const [invitePassword, setInvitePassword] = useState("");
-  const [submittingInvite, setSubmittingInvite] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [inviteResult, setInviteResult] = useState<{ email: string; pass: string } | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<StaffMember | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
-  // Revoke state
-  const [revokingId, setRevokingId] = useState<string | null>(null);
-
-  const fetchStaff = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/admin/staff");
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setErrorMsg(data.error || "Failed to load staff directory.");
-        setLoading(false);
+  const applyStaffData = useCallback(
+    (
+      data: {
+        staff?: StaffMember[];
+        currentUserId?: string;
+        callerRole?: string;
+        error?: string;
+      } | null,
+      ok: boolean
+    ) => {
+      if (!ok) {
+        setErrorMsg(data?.error ?? "Failed to load staff directory.");
         return;
       }
-      const data = await res.json();
-      setStaff(data.staff || []);
-      setCurrentUserId(data.currentUserId || null);
-      setCallerRole(data.callerRole || null);
-    } catch {
-      setErrorMsg("Network error loading administrative team.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setStaff(data?.staff ?? []);
+      setCurrentUserId(data?.currentUserId ?? null);
+      setCallerRole(data?.callerRole ?? null);
+      setErrorMsg(null);
+    },
+    []
+  );
+
+  const loadStaff = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const res = await fetch("/api/admin/staff", { signal });
+        const data = (await res.json().catch(() => null)) as {
+          staff?: StaffMember[];
+          currentUserId?: string;
+          callerRole?: string;
+          error?: string;
+        } | null;
+        if (signal?.aborted) return;
+        applyStaffData(data, res.ok);
+      } catch {
+        if (!signal?.aborted) setErrorMsg("Network error loading staff.");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [applyStaffData]
+  );
 
   useEffect(() => {
-    fetchStaff();
-  }, [fetchStaff]);
+    const controller = new AbortController();
+    fetch("/api/admin/staff", { signal: controller.signal })
+      .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => null) }))
+      .then(({ ok, data }) => {
+        if (!controller.signal.aborted) applyStaffData(data, ok);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setErrorMsg("Network error loading staff.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [applyStaffData]);
 
-  const handleInvite = async (e: React.FormEvent) => {
+  const isSuperAdmin = callerRole === "SUPER_ADMIN";
+  const filtered = useMemo(() => {
+    const needle = searchTerm.trim().toLowerCase();
+    return staff.filter(
+      (s) =>
+        !needle ||
+        s.name.toLowerCase().includes(needle) ||
+        s.email.toLowerCase().includes(needle)
+    );
+  }, [staff, searchTerm]);
+
+  async function handleInvite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
-
-    setSubmittingInvite(true);
-    setErrorMsg(null);
-
+    setSubmitting(true);
     try {
       const res = await fetch("/api/admin/staff", {
         method: "POST",
@@ -99,471 +131,249 @@ export default function AdminStaffPage() {
           tempPassword: invitePassword.trim() || undefined
         })
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to provision staff account.");
-        setSubmittingInvite(false);
-        return;
+      const data = (await res.json().catch(() => null)) as {
+        user?: { email: string; tempPassword: string };
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.user) {
+        return toast({
+          title: "Provisioning failed",
+          description: data?.error ?? "Unable to invite admin.",
+          tone: "danger"
+        });
       }
-
-      setInviteResult({
-        email: data.user.email,
-        pass: data.user.tempPassword
-      });
-      fetchStaff();
+      setInviteResult({ email: data.user.email, pass: data.user.tempPassword });
       setInviteName("");
       setInviteEmail("");
       setInvitePassword("");
+      setInviteOpen(false);
+      toast({ title: "Staff account created", description: data.user.email, tone: "success" });
+      void loadStaff();
     } catch {
-      alert("Network error inviting staff member.");
+      toast({ title: "Network error", description: "Unable to invite admin.", tone: "danger" });
     } finally {
-      setSubmittingInvite(false);
+      setSubmitting(false);
     }
-  };
+  }
 
-  const handleRoleChange = async (memberId: string, newRole: "STORE_MANAGER" | "SUPER_ADMIN") => {
-    if (!confirm(`Change administrative role to "${newRole.replace(/_/g, " ")}"?`)) return;
-
+  async function handleRoleChange(memberId: string, role: "STORE_MANAGER" | "SUPER_ADMIN") {
     try {
       const res = await fetch(`/api/admin/staff/${memberId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: newRole })
+        body: JSON.stringify({ role })
       });
-
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        alert(data.error || "Failed to update staff role.");
-        return;
+        return toast({ title: "Role update failed", description: data?.error ?? "Denied.", tone: "danger" });
       }
-
-      fetchStaff();
+      toast({ title: "Role updated", description: role.replaceAll("_", " "), tone: "success" });
+      void loadStaff();
     } catch {
-      alert("Network error updating role.");
+      toast({ title: "Network error", description: "Unable to update role.", tone: "danger" });
     }
-  };
+  }
 
-  const handleRevoke = async (memberId: string, memberName: string) => {
-    if (
-      !confirm(
-        `Are you sure you want to REVOKE administrative clearance for "${memberName}"?\n\nThis will terminate active sessions and remove all admin permissions immediately.`
-      )
-    ) {
-      return;
-    }
-
-    setRevokingId(memberId);
+  async function confirmRevoke() {
+    if (!revokeTarget) return;
+    setRevoking(true);
     try {
-      const res = await fetch(`/api/admin/staff/${memberId}`, {
-        method: "DELETE"
-      });
-
-      const data = await res.json();
+      const res = await fetch(`/api/admin/staff/${revokeTarget.id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        alert(data.error || "Failed to revoke admin privileges.");
-        setRevokingId(null);
-        return;
+        return toast({ title: "Revoke failed", description: data?.error ?? "Unable to revoke.", tone: "danger" });
       }
-
-      fetchStaff();
+      toast({ title: "Access revoked", description: revokeTarget.email, tone: "success" });
+      setRevokeTarget(null);
+      void loadStaff();
     } catch {
-      alert("Network error revoking admin access.");
+      toast({ title: "Network error", description: "Unable to revoke access.", tone: "danger" });
     } finally {
-      setRevokingId(null);
+      setRevoking(false);
     }
-  };
+  }
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2500);
-  };
-
-  const superAdminCount = staff.filter((s) => s.role === "SUPER_ADMIN").length;
-  const managerCount = staff.filter((s) => s.role === "STORE_MANAGER").length;
-
-  const filteredStaff = staff.filter((s) => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.email.toLowerCase().includes(searchTerm.toLowerCase());
-
-    let matchesRole = true;
-    if (roleFilter === "SUPER_ADMIN") matchesRole = s.role === "SUPER_ADMIN";
-    else if (roleFilter === "STORE_MANAGER") matchesRole = s.role === "STORE_MANAGER";
-
-    return matchesSearch && matchesRole;
-  });
-
-  const isSuperAdmin = callerRole === "SUPER_ADMIN";
+  async function copyTempPassword(pass: string) {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(pass);
+      setCopiedPass(true);
+      toast({ title: "Temporary password copied", tone: "success" });
+      window.setTimeout(() => setCopiedPass(false), 2000);
+    } catch {
+      toast({ title: "Copy manually", description: pass, tone: "danger" });
+    }
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Top Header Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Staff &amp; Administrators
-            </h1>
-            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-              {staff.length} Authorized
-            </span>
-          </div>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            Database-backed staff administration, Role-Based Access Control (RBAC), and session security
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Button
-            variant="outline"
-            onClick={fetchStaff}
-            className="text-xs h-8"
-            title="Refresh Directory"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          </Button>
-
-          {isSuperAdmin && (
-            <Button
-              onClick={() => {
-                setShowInviteModal(true);
-                setInviteResult(null);
-              }}
-              className="text-xs h-8 font-bold"
-            >
-              <UserPlus size={14} /> Provision Staff Account
+    <div className="space-y-6">
+      <AdminPageHeader
+        eyebrow="System"
+        title="Staff & Admins"
+        description="Role-based access control backed by Better Auth sessions and database roles."
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Admins" }]}
+        actions={
+          <>
+            <Button type="button" variant="outline" size="md" onClick={() => { setLoading(true); void loadStaff(); }}>
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>Refresh</span>
             </Button>
-          )}
-        </div>
-      </div>
+            {isSuperAdmin && (
+              <Button type="button" variant="primary" size="md" onClick={() => setInviteOpen(true)}>
+                <UserPlus size={15} aria-hidden="true" />
+                <span>Add Staff</span>
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* 4 KPI Overview Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-border bg-background p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Total Staff Accounts</p>
-          <p className="mt-2 text-2xl font-black text-foreground">{staff.length}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Verified database credentials</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-background p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Super Administrators</p>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-purple-600">{superAdminCount}</span>
-            <span className="text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
-              Full Clearance
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">System governance &amp; RBAC rights</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-background p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Store Managers</p>
-          <p className="mt-2 text-2xl font-black text-foreground">{managerCount}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Catalog, orders &amp; inventory ops</p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-background p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Security &amp; 2FA Status</p>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-600">Active</span>
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-              Enforced
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Admin session timeout &amp; bcrypt hashing</p>
-        </div>
-      </div>
+      <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-3">
+        <AdminKpiCard label="Total Staff" value={staff.length} icon={<ShieldCheck size={17} />} />
+        <AdminKpiCard label="Super Admins" value={staff.filter((s) => s.role === "SUPER_ADMIN").length} tone="accent" />
+        <AdminKpiCard label="Store Managers" value={staff.filter((s) => s.role === "STORE_MANAGER").length} />
+      </section>
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center gap-2">
-          <AlertTriangle size={15} className="shrink-0" />
+        <div role="alert" className="flex items-center gap-2 rounded-[var(--radius-md)] border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">
+          <AlertTriangle size={16} aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Filter Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-background p-4 shadow-xs">
-        <div className="relative w-full sm:max-w-md">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search staff member by name or email…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-foreground"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {[
-            { label: "All Staff", value: "ALL" },
-            { label: "Super Admins", value: "SUPER_ADMIN" },
-            { label: "Store Managers", value: "STORE_MANAGER" }
-          ].map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => setRoleFilter(tab.value)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                roleFilter === tab.value
-                  ? "bg-foreground text-background shadow-xs"
-                  : "border border-border text-muted-foreground hover:text-foreground hover:bg-muted/30"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Staff Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-background shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
-            <thead className="border-b border-border bg-muted/30 font-semibold text-muted-foreground">
+      <AdminDataTable
+        toolbar={
+          <div className="max-w-xs">
+            <Input id="staff-search" aria-label="Search staff" placeholder="Search name or email…" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+          </div>
+        }
+        isEmpty={!loading && filtered.length === 0}
+        empty={<EmptyState icon={ShieldCheck} title="No staff accounts found" description="Try clearing your search filter." />}
+        desktopTable={
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               <tr>
-                <th className="py-3 px-4">Staff Member</th>
-                <th className="py-3 px-4">Email</th>
-                <th className="py-3 px-4">Role Clearance</th>
-                <th className="py-3 px-4 text-center">Auth Status</th>
-                <th className="py-3 px-4 text-right">Last Session</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="px-4 py-3">Member</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Joined</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {filteredStaff.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                    {loading ? "Loading staff directory from database..." : "No matching staff accounts found."}
+            <tbody className="divide-y divide-border">
+              {filtered.map((m) => (
+                <tr key={m.id} className="hover:bg-muted/40">
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{m.name} {m.id === currentUserId && "(You)"}</p>
+                    <p className="text-xs text-muted-foreground">{m.email}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    {isSuperAdmin && m.id !== currentUserId ? (
+                      <select
+                        aria-label={`Role for ${m.name}`}
+                        value={m.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "STORE_MANAGER"}
+                        onChange={(e) => handleRoleChange(m.id, e.target.value as "STORE_MANAGER" | "SUPER_ADMIN")}
+                        className="h-11 rounded-md border border-border-strong bg-surface px-3 text-base text-foreground cursor-pointer"
+                      >
+                        <option value="STORE_MANAGER">Store Manager</option>
+                        <option value="SUPER_ADMIN">Super Admin</option>
+                      </select>
+                    ) : (
+                      <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                        {m.role.replaceAll("_", " ")}
+                      </span>
+                    )}
+                  </td>
+                  <td className="tabular px-4 py-3 text-xs text-muted-foreground">{m.joinedDate}</td>
+                  <td className="px-4 py-3 text-right">
+                    {isSuperAdmin && m.id !== currentUserId && (
+                      <IconButton label={`Revoke ${m.name}`} variant="ghost" onClick={() => setRevokeTarget(m)} className="text-danger hover:bg-danger/10">
+                        <Trash2 size={15} aria-hidden="true" />
+                      </IconButton>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                filteredStaff.map((s) => {
-                  const isSuper = s.role === "SUPER_ADMIN";
-                  const isSelf = s.id === currentUserId;
-
-                  return (
-                    <tr key={s.id} className="hover:bg-muted/15 transition">
-                      <td className="py-3.5 px-4 font-bold text-foreground">
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-foreground text-background font-bold text-xs uppercase shadow-2xs">
-                            {s.name.charAt(0) || "A"}
-                          </div>
-                          <div>
-                            <span className="flex items-center gap-1.5">
-                              {s.name}
-                              {isSelf && (
-                                <span className="rounded bg-stone-200 px-1 py-0.2 text-[9px] font-bold text-stone-700">
-                                  YOU
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-muted-foreground font-mono">
-                        {s.email}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        {isSuper ? (
-                          <span className="inline-block rounded border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-700">
-                            SUPER ADMIN
-                          </span>
-                        ) : (
-                          <span className="inline-block rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                            STORE MANAGER
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                          <ShieldCheck size={13} /> Active Verified
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-muted-foreground whitespace-nowrap">
-                        {s.lastActive}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {isSuperAdmin && !isSelf && (
-                            <>
-                              <select
-                                value={s.role}
-                                onChange={(e) =>
-                                  handleRoleChange(
-                                    s.id,
-                                    e.target.value as "STORE_MANAGER" | "SUPER_ADMIN"
-                                  )
-                                }
-                                className="rounded border border-border bg-background px-1.5 py-1 text-[11px] text-foreground cursor-pointer focus:outline-hidden"
-                              >
-                                <option value="STORE_MANAGER">Store Manager</option>
-                                <option value="SUPER_ADMIN">Super Admin</option>
-                              </select>
-
-                              <button
-                                type="button"
-                                onClick={() => handleRevoke(s.id, s.name)}
-                                disabled={revokingId === s.id}
-                                className="rounded border border-border p-1 text-muted-foreground hover:text-rose-600 hover:border-rose-200 transition cursor-pointer"
-                                title="Revoke Administrative Access"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
+              ))}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* Provision Staff Modal */}
-      {showInviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold text-foreground">
-                Provision Administrative Account
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowInviteModal(false);
-                  setInviteResult(null);
-                }}
-                className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {inviteResult ? (
-              <div className="space-y-4 pt-1">
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2 text-xs text-emerald-900">
-                  <div className="flex items-center gap-1.5 font-bold text-emerald-800">
-                    <CheckCircle2 size={16} className="text-emerald-600" />
-                    <span>Staff Account Successfully Provisioned</span>
-                  </div>
-                  <p>
-                    The administrator account for <strong>{inviteResult.email}</strong> is now active in the database.
-                  </p>
-                  <div className="mt-2 rounded-lg border border-emerald-300 bg-white p-3 space-y-1 font-mono text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Email:</span>
-                      <span className="font-bold text-foreground">{inviteResult.email}</span>
-                    </div>
-                    <div className="flex justify-between items-center pt-1 border-t border-emerald-100">
-                      <span className="text-muted-foreground">Temporary Password:</span>
-                      <span className="font-bold text-foreground">{inviteResult.pass}</span>
-                    </div>
-                  </div>
+        }
+        mobileCards={
+          <>
+            {filtered.map((m) => (
+              <article key={m.id} className="flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{m.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+                  <p className="mt-1 text-[11px] font-medium text-accent">{m.role.replaceAll("_", " ")}</p>
                 </div>
+                {isSuperAdmin && m.id !== currentUserId && (
+                  <IconButton label={`Revoke ${m.name}`} variant="ghost" onClick={() => setRevokeTarget(m)} className="text-danger hover:bg-danger/10">
+                    <Trash2 size={15} aria-hidden="true" />
+                  </IconButton>
+                )}
+              </article>
+            ))}
+          </>
+        }
+      />
 
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(inviteResult.pass)}
-                    className="flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-                  >
-                    {copiedPass ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                    <span>{copiedPass ? "Copied!" : "Copy Password"}</span>
-                  </button>
-                  <Button
-                    onClick={() => {
-                      setShowInviteModal(false);
-                      setInviteResult(null);
-                    }}
-                    className="text-xs h-8"
-                  >
-                    Done
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleInvite} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Tanvir Ahmed"
-                    value={inviteName}
-                    onChange={(e) => setInviteName(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-foreground"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Corporate Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="name@elaris.com"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-foreground"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Assigned Role</label>
-                  <select
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as any)}
-                    className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-foreground cursor-pointer"
-                  >
-                    <option value="STORE_MANAGER">
-                      Store Manager (Catalog, Inventory, Orders, Offers)
-                    </option>
-                    <option value="SUPER_ADMIN">
-                      Super Administrator (Full System &amp; Staff Control)
-                    </option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">
-                    Initial Password (Optional — auto-generated if left blank)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Auto-generated secure password"
-                    value={invitePassword}
-                    onChange={(e) => setInvitePassword(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground font-mono focus:outline-hidden focus:ring-1 focus:ring-foreground"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-3 border-t border-border">
-                  <button
-                    type="button"
-                    onClick={() => setShowInviteModal(false)}
-                    className="rounded-lg border border-border px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-                  >
-                    Cancel
-                  </button>
-                  <Button type="submit" disabled={submittingInvite} className="text-xs font-bold h-8">
-                    {submittingInvite ? "Provisioning..." : "Provision Staff Account"}
-                  </Button>
-                </div>
-              </form>
-            )}
+      <Sheet
+        open={inviteOpen}
+        onOpenChange={(open) => {
+          if (!submitting) setInviteOpen(open);
+        }}
+        side="auto"
+        title="Provision Admin Account"
+        description="Creates an authorized administrator credential immediately."
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button type="button" variant="outline" size="md" onClick={() => setInviteOpen(false)}>Cancel</Button>
+            <Button type="submit" form="invite-staff-form" variant="primary" size="md" loading={submitting}>Create Account</Button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <form id="invite-staff-form" onSubmit={handleInvite} className="space-y-4">
+          <Input id="staff-name" label="Full Name" required value={inviteName} onChange={(e) => setInviteName(e.target.value)} />
+          <Input id="staff-email" label="Email Address" type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
+          <Select id="staff-role" label="Role" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as "STORE_MANAGER" | "SUPER_ADMIN")} options={[{ value: "STORE_MANAGER", label: "Store Manager" }, { value: "SUPER_ADMIN", label: "Super Admin" }]} />
+          <Input id="staff-temp-password" label="Temporary Password (Optional)" type="password" value={invitePassword} onChange={(e) => setInvitePassword(e.target.value)} placeholder="Auto-generated if blank" />
+        </form>
+      </Sheet>
+
+      <Dialog
+        open={inviteResult !== null}
+        onOpenChange={(open) => {
+          if (!open) setInviteResult(null);
+        }}
+        title="Account Provisioned"
+        description={inviteResult ? `Share these credentials securely with ${inviteResult.email}.` : undefined}
+        footer={<Button type="button" variant="primary" size="md" onClick={() => setInviteResult(null)}>Done</Button>}
+      >
+        {inviteResult && (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-muted/60 p-3 text-xs">
+            <span className="font-mono break-all text-foreground">{inviteResult.pass}</span>
+            <IconButton label="Copy temporary password" variant="outline" onClick={() => copyTempPassword(inviteResult.pass)}>
+              {copiedPass ? <Check size={15} aria-hidden="true" className="text-success" /> : <Copy size={15} aria-hidden="true" />}
+            </IconButton>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={revokeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !revoking) setRevokeTarget(null);
+        }}
+        title="Revoke admin access?"
+        description={revokeTarget ? `Remove all admin permissions for ${revokeTarget.email}?` : undefined}
+        footer={
+          <>
+            <Button type="button" variant="outline" size="md" disabled={revoking} onClick={() => setRevokeTarget(null)}>Cancel</Button>
+            <Button type="button" variant="danger" size="md" loading={revoking} onClick={confirmRevoke}>Revoke Access</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted-foreground">Active sessions for this staff member will be terminated.</p>
+      </Dialog>
     </div>
   );
 }

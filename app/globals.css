@@ -58,22 +58,6 @@
   --dur-fast: 160ms;
   --dur-base: 200ms;
   --dur-slow: 240ms;
-
-  /* Enterprise Admin Design System Tokens (migrated in Plan 3) */
-  --admin-bg: #f9fafb;
-  --admin-surface: #ffffff;
-  --admin-surface-muted: #f3f4f6;
-  --admin-border: #e5e7eb;
-  --admin-border-subtle: #f3f4f6;
-  --admin-text-primary: #111827;
-  --admin-text-secondary: #4b5563;
-  --admin-text-muted: #6b7280;
-  --admin-primary: #111827;
-  --admin-primary-hover: #1f2937;
-  --admin-accent: #2563eb;
-  --admin-accent-soft: #eff6ff;
-  --admin-sidebar-w: 16rem;
-  --admin-sidebar-compact-w: 4.5rem;
 }
 
 [data-theme="dark"] {
