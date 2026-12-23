@@ -36,6 +36,20 @@ const nextConfig: NextConfig = {
   },
   // Aggressive HTTP cache headers for immutable static assets
   async headers() {
+    let dbOrigin: string | null = null;
+    if (process.env.DATABASE_URL) {
+      try {
+        dbOrigin = new URL(process.env.DATABASE_URL).origin;
+      } catch {
+        dbOrigin = null;
+      }
+    }
+    const linkHints = [
+      "<https://images.unsplash.com>; rel=preconnect",
+      "<https://res.cloudinary.com>; rel=preconnect",
+      ...(dbOrigin && /^https?:\/\//i.test(dbOrigin) ? [`<${dbOrigin}>; rel=dns-prefetch`] : [])
+    ];
+
     return [
       {
         // DNS prefetch + preconnect for every page — massive cold-start win
@@ -44,11 +58,7 @@ const nextConfig: NextConfig = {
           { key: "X-DNS-Prefetch-Control", value: "on" },
           {
             key: "Link",
-            value: [
-              "<https://images.unsplash.com>; rel=preconnect",
-              "<https://res.cloudinary.com>; rel=preconnect",
-              "<https://ep-blue-bird-azcyggks-pooler.c-3.ap-southeast-1.aws.neon.tech>; rel=dns-prefetch",
-            ].join(", ")
+            value: linkHints.join(", ")
           }
         ]
       },
