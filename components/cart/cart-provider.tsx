@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode
 } from "react";
@@ -86,17 +87,20 @@ function readStoredCart(): CartItem[] {
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(readStoredCart);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const mutationEpochRef = useRef(0);
 
   const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 
 
   const refreshCart = useCallback(async () => {
+    const epochAtStart = mutationEpochRef.current;
     try {
       const res = await fetch("/api/cart");
       if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.items)) {
+        const data = (await res.json().catch(() => null)) as { items?: unknown[] } | null;
+        if (epochAtStart !== mutationEpochRef.current) return;
+        if (Array.isArray(data?.items)) {
           setItems(data.items.map(mapApiItemToCartItem));
         }
       }
@@ -120,6 +124,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback(
     async (item: CartItemInput) => {
+      const epoch = ++mutationEpochRef.current;
       // Optimistic update
       const normalized = normalizeCartItem(item);
       setItems((current) => addCartItem(current, normalized));
@@ -139,16 +144,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
           });
 
           if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data.items)) {
+            const data = (await res.json().catch(() => null)) as { items?: unknown[] } | null;
+            if (epoch === mutationEpochRef.current && Array.isArray(data?.items)) {
               setItems(data.items.map(mapApiItemToCartItem));
             }
-          } else {
+          } else if (epoch === mutationEpochRef.current) {
             await refreshCart();
           }
         } catch (err) {
           console.error("Failed to add item to DB cart:", err);
-          await refreshCart();
+          if (epoch === mutationEpochRef.current) await refreshCart();
         }
       }
     },
@@ -158,6 +163,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const updateQuantity = useCallback(
     async (idOrSku: string, quantity: number) => {
+      const epoch = ++mutationEpochRef.current;
       // BUG-06 fix: resolve the target BEFORE the optimistic setItems call.
       // Reading `items` after setItems may capture a stale snapshot since
       // setState is batched/async. Reading it here gives the value at call time.
@@ -184,16 +190,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
           });
 
           if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data.items)) {
+            const data = (await res.json().catch(() => null)) as { items?: unknown[] } | null;
+            if (epoch === mutationEpochRef.current && Array.isArray(data?.items)) {
               setItems(data.items.map(mapApiItemToCartItem));
             }
-          } else {
+          } else if (epoch === mutationEpochRef.current) {
             await refreshCart();
           }
         } catch (err) {
           console.error("Failed to update item quantity in DB cart:", err);
-          await refreshCart();
+          if (epoch === mutationEpochRef.current) await refreshCart();
         }
       }
     },
@@ -202,6 +208,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const removeItem = useCallback(
     async (idOrSku: string) => {
+      const epoch = ++mutationEpochRef.current;
       const target = items.find((item) => item.id === idOrSku || item.sku === idOrSku);
       const cartItemId = target?.id || (idOrSku.length > 20 ? idOrSku : undefined);
 
@@ -217,16 +224,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
           });
 
           if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data.items)) {
+            const data = (await res.json().catch(() => null)) as { items?: unknown[] } | null;
+            if (epoch === mutationEpochRef.current && Array.isArray(data?.items)) {
               setItems(data.items.map(mapApiItemToCartItem));
             }
-          } else {
+          } else if (epoch === mutationEpochRef.current) {
             await refreshCart();
           }
         } catch (err) {
           console.error("Failed to remove item from DB cart:", err);
-          await refreshCart();
+          if (epoch === mutationEpochRef.current) await refreshCart();
         }
       }
     },
@@ -234,6 +241,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const clearCart = useCallback(async () => {
+    mutationEpochRef.current += 1;
     // BUG-16 fix: clear local state first (optimistic), then sync to DB.
     // Previously only cleared localStorage — DB cart survived and came back on next mount.
     setItems([]);

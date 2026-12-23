@@ -289,7 +289,7 @@ export default async function AccountOrderDetailPage({ params }: PageProps) {
                           : "neutral"
                     }
                   >
-                    {order.paymentStatus.toLowerCase()}
+                    {order.paymentStatus.replaceAll("_", " ").toLowerCase()}
                   </Badge>
                 </dd>
               </div>

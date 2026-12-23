@@ -18,8 +18,10 @@ export function FreeShippingBar({
   thresholdMinor = DEFAULT_THRESHOLD_MINOR,
   className
 }: FreeShippingBarProps) {
-  const safeThreshold = Math.max(1, Math.round(thresholdMinor));
-  const clampedSubtotal = Math.max(0, Math.round(subtotalMinor));
+  const rawThreshold = Number.isFinite(thresholdMinor) ? thresholdMinor : DEFAULT_THRESHOLD_MINOR;
+  const rawSubtotal = Number.isFinite(subtotalMinor) ? subtotalMinor : 0;
+  const safeThreshold = Math.max(1, Math.round(rawThreshold));
+  const clampedSubtotal = Math.max(0, Math.round(rawSubtotal));
   const remainingMinor = Math.max(0, safeThreshold - clampedSubtotal);
   const progressValue = Math.min(clampedSubtotal, safeThreshold);
   const isUnlocked = clampedSubtotal >= safeThreshold;

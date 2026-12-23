@@ -8,7 +8,7 @@ const STORAGE_KEY = "elaris-wishlist-v1";
 type WishlistContextValue = {
   items: WishlistItem[];
   addItem: (item: Omit<WishlistItem, "addedAt">) => void;
-  removeItem: (productId: string) => void;
+  removeItem: (productId: string, options?: { skipRemote?: boolean }) => void;
   toggleItem: (item: Omit<WishlistItem, "addedAt">) => void;
   isSaved: (productId: string) => boolean;
 };
@@ -35,11 +35,13 @@ function readStoredWishlist(): WishlistItem[] {
 export function WishlistProvider({ children, serverProductIds }: { children: ReactNode; serverProductIds?: string[] }) {
   const [items, setItems] = useState<WishlistItem[]>(readStoredWishlist);
   const [synced, setSynced] = useState(false);
-  const [isServerBacked, setIsServerBacked] = useState(serverProductIds !== undefined);
+  const [discoveredServerBacked, setDiscoveredServerBacked] = useState(false);
+  const isServerBacked = serverProductIds !== undefined || discoveredServerBacked;
 
   useEffect(() => {
+    const controller = new AbortController();
+
     if (serverProductIds !== undefined) {
-      setIsServerBacked(true);
       const localItems = readStoredWishlist();
       const newLocals = localItems.filter((l) => !serverProductIds.includes(l.productId));
       Promise.all(
@@ -47,10 +49,16 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
           fetch("/api/wishlist", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ productId: l.productId })
-          }).catch((err) => console.error("[Wishlist] Initial sync failed:", err))
+            body: JSON.stringify({ productId: l.productId }),
+            signal: controller.signal
+          }).catch((err) => {
+            if (!controller.signal.aborted) {
+              console.error("[Wishlist] Initial sync failed:", err);
+            }
+          })
         )
       ).finally(() => {
+        if (controller.signal.aborted) return;
         const serverStubs: WishlistItem[] = serverProductIds.map((id) => ({
           productId: id,
           slug: "",
@@ -69,20 +77,21 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
         window.localStorage.removeItem(STORAGE_KEY);
         setSynced(true);
       });
-      return;
+      return () => controller.abort();
     }
 
     // Client-side auto-discovery: fetch /api/wishlist on mount
-    fetch("/api/wishlist")
-      .then((res) => (res.ok ? res.json() : null))
+    fetch("/api/wishlist", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((data: { items?: string[]; authenticated?: boolean } | null) => {
+        if (controller.signal.aborted) return;
         if (!data || !data.authenticated) {
-          setIsServerBacked(false);
+          setDiscoveredServerBacked(false);
           setSynced(true);
           return;
         }
 
-        setIsServerBacked(true);
+        setDiscoveredServerBacked(true);
         const remoteIds: string[] = data.items ?? [];
         const localItems = readStoredWishlist();
         const newLocals = localItems.filter((l) => !remoteIds.includes(l.productId));
@@ -92,10 +101,16 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
             fetch("/api/wishlist", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ productId: l.productId })
-            }).catch((err) => console.error("[Wishlist] Initial sync failed:", err))
+              body: JSON.stringify({ productId: l.productId }),
+              signal: controller.signal
+            }).catch((err) => {
+              if (!controller.signal.aborted) {
+                console.error("[Wishlist] Initial sync failed:", err);
+              }
+            })
           )
         ).finally(() => {
+          if (controller.signal.aborted) return;
           const serverStubs: WishlistItem[] = remoteIds.map((id) => ({
             productId: id,
             slug: "",
@@ -116,9 +131,12 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
         });
       })
       .catch(() => {
-        setIsServerBacked(false);
+        if (controller.signal.aborted) return;
+        setDiscoveredServerBacked(false);
         setSynced(true);
       });
+
+    return () => controller.abort();
   }, [serverProductIds]);
 
   // Persist to localStorage only for guests (not server-backed)
@@ -142,9 +160,9 @@ export function WishlistProvider({ children, serverProductIds }: { children: Rea
   );
 
   const removeItem = useCallback(
-    (productId: string) => {
+    (productId: string, options?: { skipRemote?: boolean }) => {
       setItems((current) => removeWishlistItem(current, productId));
-      if (isServerBacked) {
+      if (isServerBacked && !options?.skipRemote) {
         fetch("/api/wishlist", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },

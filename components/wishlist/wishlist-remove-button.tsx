@@ -56,7 +56,7 @@ export function WishlistRemoveButton({ productId }: { productId: string }) {
     const ok = await removeWishlistProduct({
       productId,
       fetcher: (url, init) => fetch(url, init),
-      onLocalRemove: removeItem,
+      onLocalRemove: (id) => removeItem(id, { skipRemote: true }),
       onSuccess: () => {
         toast({
           title: "Removed from wishlist",

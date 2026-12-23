@@ -73,7 +73,11 @@ function CheckoutShellContent({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submittingRef = useRef(false);
-  const idempotencyKeyRef = useRef<string>(createIdempotencyKey());
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const getIdempotencyKey = () => {
+    if (!idempotencyKeyRef.current) idempotencyKeyRef.current = createIdempotencyKey();
+    return idempotencyKeyRef.current;
+  };
 
   const subtotalMinor = summary.subtotal;
   const shippingFeeMinor = deriveCheckoutShippingFee(subtotalMinor, formData.district);
@@ -129,7 +133,7 @@ function CheckoutShellContent({
     try {
       const outcome = await submitCheckoutOrder({
         formData, items, appliedCoupon, subtotalMinor, discountMinor,
-        shippingFeeMinor, grandTotalMinor, idempotencyKey: idempotencyKeyRef.current
+        shippingFeeMinor, grandTotalMinor, idempotencyKey: getIdempotencyKey()
       });
       if (!outcome.ok) {
         if (outcome.status >= 400 && outcome.status < 500) idempotencyKeyRef.current = createIdempotencyKey();

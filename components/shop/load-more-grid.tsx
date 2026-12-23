@@ -80,29 +80,30 @@ export function LoadMoreGrid({
       if (!res.ok) {
         throw new Error(`Failed to load page ${nextPage}`);
       }
-      const data = (await res.json()) as ProductsApiResponse;
-      const incoming = Array.isArray(data.products) ? data.products : [];
+      const data = (await res.json().catch(() => null)) as ProductsApiResponse | null;
+      const incoming = Array.isArray(data?.products) ? data.products : [];
       const normalizedIncoming: CatalogProduct[] = incoming.map((p) => ({
         ...p,
         material: p.material ?? "",
         care: p.care ?? ""
       }));
 
-      const existingIds = new Set(products.map((p) => p.id));
-      const uniqueIncoming = normalizedIncoming.filter((p) => !existingIds.has(p.id));
+      let nextCount = products.length;
+      setProducts((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const uniqueIncoming = normalizedIncoming.filter((p) => !existingIds.has(p.id));
+        nextCount = prev.length + uniqueIncoming.length;
+        return uniqueIncoming.length > 0 ? [...prev, ...uniqueIncoming] : prev;
+      });
 
-      if (uniqueIncoming.length > 0) {
-        setProducts((prev) => [...prev, ...uniqueIncoming]);
-      }
-
-      const nextTotal = typeof data.total === "number" ? data.total : total;
+      const nextTotal = typeof data?.total === "number" ? data.total : total;
       setTotal(nextTotal);
       setPage(nextPage);
 
       const reachedEnd =
         incoming.length === 0 ||
-        (typeof data.totalPages === "number" && nextPage >= data.totalPages) ||
-        products.length + uniqueIncoming.length >= nextTotal;
+        (typeof data?.totalPages === "number" && nextPage >= data.totalPages) ||
+        nextCount >= nextTotal;
 
       if (reachedEnd) {
         setExhausted(true);

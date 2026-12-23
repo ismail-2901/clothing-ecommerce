@@ -119,7 +119,10 @@ export function PdpBuyBox({
   const handleShare = async () => {
     if (typeof window === "undefined") return;
     try {
-      await window.navigator.clipboard?.writeText(window.location.href);
+      if (!window.navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await window.navigator.clipboard.writeText(window.location.href);
       setCopied(true);
       toast({ title: "Link copied", description: "Product link copied to your clipboard.", tone: "neutral" });
       setTimeout(() => setCopied(false), 2000);
@@ -307,7 +310,7 @@ export function PdpBuyBox({
         </div>
       </div>
 
-      {/* Delivery Estimate & Policy Trust Cards (light bg-surface for theme-lock contract) */}
+      {/* Delivery Estimate & Policy Trust Cards */}
       <div className="grid grid-cols-1 gap-3 border-t border-border pt-5 sm:grid-cols-2">
         <div className="flex items-start gap-3 rounded-[var(--radius-md)] border border-border bg-surface p-3.5">
           <Truck size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-foreground" />

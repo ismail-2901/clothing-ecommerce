@@ -32,7 +32,7 @@ const storeKnowledge: Record<string, string> = {
   size: "We provide size guides (XS, S, M, L, XL, XXL) on every product page. All measurements are in inches. Regular cuts fit true to size; for a relaxed oversized streetwear aesthetic, we recommend sizing up one size.",
   payment: "We accept Cash on Delivery (COD) across all Bangladesh, bKash, Nagad, Rocket, and all major Debit/Credit cards (Visa, Mastercard, Amex via SSLCommerz).",
   fabric_care: "All ELARIS garments are crafted from premium cotton, linen, and knit blends. Wash cold inside out with similar colors, avoid bleach, tumble dry on low heat, and iron inside out on medium heat.",
-  contact: `You can reach the ELARIS team via:\n• Email: ${storeConfig.contact.email}\n• Phone: ${storeConfig.contact.phone}\n• Store Location: ${storeConfig.contact.address}\n• Operating Hours: 10:00 AM – 8:00 PM, 7 days a week.`,
+  contact: `You can reach the ELARIS team via:\n• Email: ${storeConfig.contact.email}\n• Phone: ${storeConfig.contact.phone}\n• Store Location: ${storeConfig.contact.address}\n• Operating Hours: Sunday – Thursday, 9:00 AM – 6:00 PM (BST).`,
   order_help: "To track your order, please provide your Order Number (e.g., #ATC-XXXXX). You can also track your order at /track or view your history under Account → Orders."
 };
 

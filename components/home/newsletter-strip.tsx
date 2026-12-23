@@ -38,14 +38,14 @@ export function NewsletterStrip() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmed })
       });
-      const data = (await res.json()) as { message?: string; error?: string };
+      const data = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
 
       if (!res.ok) {
-        throw new Error(data.error || "Unable to complete subscription right now.");
+        throw new Error(data?.error || "Unable to complete subscription right now.");
       }
 
       const successMessage =
-        data.message || "Thank you for subscribing to ELARIS updates.";
+        data?.message || "Thank you for subscribing to ELARIS updates.";
       setSubscribed(true);
       setEmail("");
       toast({

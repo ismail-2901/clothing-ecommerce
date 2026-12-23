@@ -452,7 +452,7 @@ export function StyleguideClient() {
             }
           >
             <p className="text-muted-foreground">
-              Free 7-day size exchanges are included with every order across Bangladesh.
+              Free 14-day size exchanges are included with every order across Bangladesh.
             </p>
           </Dialog>
 

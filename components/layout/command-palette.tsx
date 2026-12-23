@@ -141,6 +141,7 @@ export function CommandPalette({
   const scheduleSuggest = useCallback(
     (rawValue: string) => {
       cancelPending();
+      setActiveIndex(-1);
       const trimmed = rawValue.trim();
       if (trimmed.length < 2) {
         setLoading(false);
@@ -158,8 +159,8 @@ export function CommandPalette({
             applySuggestResult([], true);
             return;
           }
-          const data = (await res.json()) as { suggestions?: SuggestionItem[] };
-          applySuggestResult(Array.isArray(data.suggestions) ? data.suggestions : [], true);
+          const data = (await res.json().catch(() => null)) as { suggestions?: SuggestionItem[] } | null;
+          applySuggestResult(Array.isArray(data?.suggestions) ? data.suggestions : [], true);
         } catch (err: unknown) {
           if (err instanceof Error && err.name !== "AbortError") applySuggestResult([], true);
         } finally {
@@ -321,7 +322,7 @@ export function CommandPalette({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Recent searches</p>
-                  <button type="button" onClick={() => clearRecentSearches()} className="inline-flex min-h-[44px] items-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer">
+                  <button type="button" onClick={() => clearRecentSearches()} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer">
                     Clear
                   </button>
                 </div>

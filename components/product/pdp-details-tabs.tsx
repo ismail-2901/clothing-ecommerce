@@ -228,7 +228,8 @@ export function PdpDetailsTabs({
                           {new Date(rev.createdAt).toLocaleDateString("en-US", {
                             month: "short",
                             day: "numeric",
-                            year: "numeric"
+                            year: "numeric",
+                            timeZone: "Asia/Dhaka"
                           })}
                         </time>
                       </div>

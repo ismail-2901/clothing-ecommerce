@@ -81,10 +81,10 @@ export function CheckoutSummary({
           shippingFee: shippingFeeMinor
         })
       });
-      const data = (await response.json()) as ValidateCouponResponse;
+      const data = (await response.json().catch(() => null)) as ValidateCouponResponse | null;
 
-      if (!response.ok || !data.valid || !data.code) {
-        setCouponError(data.error ?? "Invalid coupon code.");
+      if (!response.ok || !data?.valid || !data?.code) {
+        setCouponError(data?.error ?? "Invalid coupon code.");
         onCouponRemoved();
         return;
       }
