@@ -1,0 +1,38 @@
+# Netlify Free deployment configuration for Elaris
+# Runtime: @netlify/plugin-nextjs (full Node/Prisma/Sentry compatibility)
+# Decision record: docs/superpowers/notes/2026-12-17-hosting-spike.md
+
+[build]
+  # Non-production contexts (Deploy Previews, branch deploys) build without mutating the DB schema.
+  command = "npx prisma generate && npx next build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+  ENABLE_STYLEGUIDE = "0"
+
+[context.production]
+  # Run pending Prisma migrations only on production deploys (requires DIRECT_URL or non-pooled migration access).
+  command = "npx prisma generate && npx prisma migrate deploy && npx next build"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[headers]]
+  for = "/_next/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
