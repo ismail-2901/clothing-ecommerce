@@ -72,10 +72,13 @@ export function middleware(request: NextRequest) {
     "camera=(), microphone=(), geolocation=(), payment=()"
   );
 
-  // MED-09: Secure Content-Security-Policy compatible with Next.js, Cloudinary, and Sentry
+  // MED-09: Secure Content-Security-Policy compatible with Next.js, Cloudinary, and Sentry.
+  // Allow 'unsafe-eval' only outside production (dev HMR). Static/ISR routes keep
+  // 'unsafe-inline' so SSG/ISR caching remains enabled on the free tier.
+  const scriptEval = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
   const cspDirectives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    `script-src 'self' 'unsafe-inline'${scriptEval}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://lh3.googleusercontent.com https://avatars.githubusercontent.com",
     "font-src 'self' data:",

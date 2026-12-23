@@ -120,7 +120,7 @@ export function CartDrawer() {
         <div className="space-y-4">
           <FreeShippingBar subtotalMinor={displaySubtotal} />
 
-          <div className="space-y-3" aria-label="Items in your bag">
+          <section className="space-y-3" aria-label="Items in your bag">
             {displayItems.map((item) => (
               <CartItemRow
                 key={item.id || item.sku}
@@ -131,7 +131,7 @@ export function CartDrawer() {
                 onNavigate={closeDrawer}
               />
             ))}
-          </div>
+          </section>
         </div>
       )}
     </Sheet>

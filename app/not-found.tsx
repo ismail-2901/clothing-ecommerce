@@ -13,7 +13,7 @@ export default function GlobalNotFound() {
         <div className="text-center">
           <Link
             href="/"
-            className="font-display inline-flex min-h-[44px] items-center px-3 text-[1.875rem] leading-none tracking-[0.16em] uppercase text-foreground transition-opacity hover:opacity-80"
+            className="font-display font-normal inline-flex min-h-[44px] items-center px-3 text-[1.875rem] leading-none tracking-[0.16em] uppercase text-foreground transition-opacity hover:opacity-80"
           >
             ELARIS
           </Link>

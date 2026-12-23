@@ -176,7 +176,8 @@ export function CartOrderSummary({
       <div className="space-y-3 text-sm">
         <div className="flex items-center justify-between gap-4 text-muted-foreground">
           <span>
-            Subtotal ({itemCount} {itemCount === 1 ? "item" : "items"})
+            Subtotal (<span className="tabular">{itemCount}</span>{" "}
+            {itemCount === 1 ? "item" : "items"})
           </span>
           <span className="tabular font-medium text-foreground">{formatMoney(subtotal)}</span>
         </div>
@@ -240,7 +241,7 @@ export function CartOrderSummary({
           <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-surface py-1.5 pl-3.5 pr-1.5">
             <div className="flex min-w-0 items-center gap-2">
               <Tag size={14} aria-hidden="true" className="shrink-0 text-accent" />
-              <span className="truncate text-xs font-semibold text-foreground">
+              <span className="shrink-0 text-xs font-semibold text-foreground">
                 {appliedCoupon.code}
               </span>
               <span className="truncate text-xs text-muted-foreground">

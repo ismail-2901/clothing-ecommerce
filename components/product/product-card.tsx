@@ -75,7 +75,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 
     toast({
       title: "Added to bag",
-      description: `${product.name} · ${variant.size}`,
+      description: `${product.name} · ${variant.color ? `${variant.color} / ` : ""}${variant.size}`,
       tone: "success"
     });
   };
@@ -117,7 +117,8 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
               {secondarySrc && (
                 <Image
                   src={secondarySrc}
-                  alt={product.images[1]?.alt || imageAlt}
+                  alt=""
+                  aria-hidden="true"
                   fill
                   loading="lazy"
                   sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 25vw, (min-width: 640px) 45vw, 66vw"
@@ -230,7 +231,10 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
               />
             ))}
             {colorSummary.overflow > 0 && (
-              <span className="tabular text-[11px] font-medium text-muted-foreground">
+              <span
+                aria-label={`${colorSummary.overflow} more color options`}
+                className="tabular text-[11px] font-medium text-muted-foreground"
+              >
                 +{colorSummary.overflow}
               </span>
             )}

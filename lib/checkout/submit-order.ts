@@ -84,12 +84,12 @@ export async function submitCheckoutOrder(
     })
   });
 
-  const result = (await response.json()) as ApiOrderResponse;
-  if (!response.ok) {
+  const result = (await response.json().catch(() => null)) as ApiOrderResponse | null;
+  if (!response.ok || !result) {
     return {
       ok: false,
       error:
-        result.error ||
+        result?.error ||
         "Unable to place your order. Please review your details.",
       status: response.status
     };

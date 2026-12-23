@@ -606,9 +606,19 @@ export async function POST(request: NextRequest) {
     // Set the guest order token as a short-lived HttpOnly cookie.
     // The GET /api/orders/[id] endpoint will verify this token for unauthenticated access.
     if (order.guestToken) {
+      const forwardedProto = (request.headers.get("x-forwarded-proto") ?? "")
+        .split(",")[0]
+        ?.trim();
+      const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(
+        request.nextUrl.hostname
+      );
+      const isSecureCookie =
+        request.nextUrl.protocol === "https:" ||
+        forwardedProto === "https" ||
+        (process.env.NODE_ENV === "production" && !isLoopback);
       response.cookies.set(GUEST_ORDER_TOKEN_COOKIE, order.guestToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: isSecureCookie,
         sameSite: "lax",
         path: "/",
         maxAge: GUEST_ORDER_TOKEN_TTL_SECONDS

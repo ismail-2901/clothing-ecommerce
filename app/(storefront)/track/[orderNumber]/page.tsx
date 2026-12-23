@@ -86,7 +86,7 @@ export default async function TrackOrderPage({ params }: TrackOrderPageProps) {
           className="py-12"
         />
         <section className="rounded-[var(--radius-lg)] border border-border bg-surface p-6">
-          <OrderTrackLookupForm initialValue={lookup} />
+          <OrderTrackLookupForm key={lookup} initialValue={lookup} />
         </section>
       </div>
     );
@@ -155,7 +155,7 @@ export default async function TrackOrderPage({ params }: TrackOrderPageProps) {
             </div>
             <h1
               data-testid="tracked-order-number"
-              className="tabular font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[2.5rem]"
+              className="tabular break-words font-display text-[2rem] font-normal leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[2.5rem]"
             >
               {order.orderNumber}
             </h1>
@@ -163,7 +163,7 @@ export default async function TrackOrderPage({ params }: TrackOrderPageProps) {
 
           <div className="flex flex-wrap items-center gap-2.5 print:hidden">
             <CopyOrderNumberButton orderNumber={order.orderNumber} />
-            <PrintReceiptButton />
+            {isAuthorized && <PrintReceiptButton />}
           </div>
         </div>
       </div>
