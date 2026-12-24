@@ -30,3 +30,6 @@ __pycache__/
 # pnpm (standardized on npm)
 pnpm-lock.yaml
 pnpm-workspace.yaml
+
+# Netlify local state
+.netlify
