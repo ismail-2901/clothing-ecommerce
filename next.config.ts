@@ -70,20 +70,6 @@ const nextConfig: NextConfig = {
         ]
       },
       {
-        // Next.js static chunks — immutable (content-hashed filenames)
-        source: "/_next/static/(.*)",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" }
-        ]
-      },
-      {
-        // Next.js optimized images — cache 1 year
-        source: "/_next/image(.*)",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=31536000, must-revalidate" }
-        ]
-      },
-      {
         // API routes -- no-store; handlers override where needed
         source: "/api/:path*",
         headers: [
