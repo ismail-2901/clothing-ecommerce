@@ -14,15 +14,11 @@ This guide deploys **Elaris** on **Netlify Free** (`netlify.toml` + `@netlify/pl
 | Error Monitoring | **Sentry Free** | Server & browser errors routed via `/monitoring` tunnel |
 | Analytics | **Cloudflare Web Analytics** | Lightweight privacy-friendly pageview/Web Vitals tracking |
 
-## 2. Pre-Launch Security Upgrade Gate
+## 2. Security Audit Status
 
-Before sending live customer traffic, plan a dedicated dependency upgrade PR to resolve `npm audit --omit=dev` advisories reported on the current pinned baseline:
-- `next@16.3.4` → `16.5.3` (or latest patched 16.x; also aligns with `@opennextjs/cloudflare` if revisiting Workers later)
-- `better-auth@1.7.2` → `1.7.31+`
-- `prisma@7.10.0` / `@prisma/client` / `@prisma/adapter-pg` → `7.10.1+`
-- `sharp` (`npm audit fix`) and `zod` → `4.6.6+`
-
-Re-run the full verification gate (`npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e`) after upgrading.
+The pre-launch dependency upgrade has been completed (`next@16.5.3`, `better-auth@1.7.32`, `zod@4.6.7`, `prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/adapter-pg@7.10.1`, `@sentry/nextjs@11.29.0`, `vitest@4.1.12`, plus `npm audit fix`).
+- `npm audit --omit=dev`: **0 critical, 0 moderate, 0 low** (only 4 transitive build-CLI advisories remain inside `prisma@7.10.1`: `effect` and `mysql2`, which are not used by the PostgreSQL runtime; plan a separate tested PR when ready to adopt `prisma@8`).
+- Re-run `npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e` after any future major upgrade.
 
 ## 3. Environment Setup (Netlify UI)
 

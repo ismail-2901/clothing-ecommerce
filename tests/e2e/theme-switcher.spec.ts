@@ -77,7 +77,7 @@ test.describe("Live Storefront Theme Switching", () => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-    // Pass Layer 1 cookie-presence check in middleware with a non-valid token so
+    // Pass Layer 1 cookie-presence check in proxy.ts with a non-valid token so
     // Layer 2 in AdminLayout runs, rejects unauthorized access, and renders AdminLockScreen
     // inheriting the active dark theme.
     await context.addCookies([

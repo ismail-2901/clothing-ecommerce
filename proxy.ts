@@ -35,7 +35,7 @@ function hasSessionCookie(request: NextRequest): boolean {
   return raw.includes(SECURE_SESSION_COOKIE + "=") || raw.includes(SESSION_COOKIE + "=");
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = hasSessionCookie(request);
 
